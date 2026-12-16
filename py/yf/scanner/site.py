@@ -7,7 +7,7 @@ import html
 import json
 from datetime import date, datetime
 
-from . import config, data, runner
+from . import config, data, insights, runner
 from .scans import SCANS
 from .scans.base import Col
 
@@ -146,7 +146,7 @@ HEAD_JS = "try{var t=localStorage.getItem('rs-theme');if(t==='light'||t==='dark'
 def page(title, body):
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
-<title>{esc(title if title == SITE_NAME else title + " · " + SITE_NAME)}</title><script>{HEAD_JS}</script><style>{CSS}</style></head><body><div class="wrap">{body}
+<title>{esc(title if title == SITE_NAME else title + " · " + SITE_NAME)}</title><script>{HEAD_JS}</script><style>{CSS}{insights.CSS}</style></head><body><div class="wrap">{body}
 <div class="disc">{DISCLAIMER}</div></div><script>{JS}</script></body></html>"""
 
 
@@ -171,7 +171,10 @@ def _latest(scan):
     return final, prev, prov
 
 
-def scan_page(scan, final, prev, prov):
+NO_PANEL = {"ars_srs", "sector_strength"}   # leaderboards cover nearly the whole index
+
+
+def scan_page(scan, final, prev, prov, prof=None):
     cols = COMMON_HEAD + scan.columns + COMMON_TAIL
     ars_date = (final or prov or {}).get("ars_date", "")
     parts = [f"<header><h1>{esc(scan.title)}</h1>{nav()}</header>",
@@ -187,6 +190,8 @@ def scan_page(scan, final, prev, prov):
         new = (_symbols(doc) - before) if before is not None else frozenset()
         tid = f"t{i}"
         parts.append(f'<h2>{esc(label)} · as of {nice_date(doc["as_of"])} · {len(doc["rows"])} stocks</h2>')
+        if prof and scan.id not in NO_PANEL:
+            parts.append(insights.panel(doc["rows"], prof, len(new) if before is not None else None))
         parts.append(f'<input class="filter" data-for="#{tid}" placeholder="Filter stocks or sectors">')
         parts.append(table(cols, doc["rows"], tid, new, scan.sort))
         for j, t in enumerate(doc.get("extra", [])):
@@ -252,8 +257,9 @@ def build():
     config.SITE.mkdir(parents=True, exist_ok=True)
     latest = {s.id: _latest(s) for s in SCANS}
     data_date = max((d["as_of"] for v in latest.values() for d in v if d), default="")
+    prof = insights.universe_profile(data.universe())
     for scan in SCANS:
-        (config.SITE / f"{scan.id}.html").write_text(scan_page(scan, *latest[scan.id]))
+        (config.SITE / f"{scan.id}.html").write_text(scan_page(scan, *latest[scan.id], prof=prof))
     (config.SITE / "overview.html").write_text(overview(latest, data.mapping_date(), data_date))
     manifest = {"generated": datetime.now(data.IST).isoformat(timespec="seconds"), "data_through": data_date,
                 "scans": [{"id": s.id, "title": s.title, "group": s.group} for s in SCANS]}
