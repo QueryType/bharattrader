@@ -1,0 +1,21 @@
+[Unit]
+Description=Stock scans: update prices, run due scans, rebuild pages
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=scanner
+Group=scanner
+WorkingDirectory=/opt/scanner/app
+Environment=SCANNER_HOME=/var/lib/scanner
+Environment=SCANNER_SITE=/var/www/reports/scans
+Environment=SCANNER_SETTINGS=/var/www/reports/scan-settings.json
+ExecStart=/opt/scanner/venv/bin/python -m scanner run
+Nice=10
+TimeoutStartSec=1h
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/scanner /var/www/reports/scans

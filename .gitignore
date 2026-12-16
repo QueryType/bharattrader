@@ -45,3 +45,7 @@ Thumbs.db
 
 # Jupyter Notebook
 .ipynb_checkpoints
+# Stock scanner local data
+py/yf/.venv/
+py/yf/data/
+py/yf/scanner/stock_sector_mapping.csv

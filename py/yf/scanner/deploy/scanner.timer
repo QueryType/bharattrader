@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the stock scans every evening after the NSE close
+
+[Timer]
+# 19:00 IST is the main run; 21:30 IST catches days when Yahoo posts the close late.
+# The scanner works out by itself which daily, weekly and monthly scans are due.
+OnCalendar=*-*-* 19:00:00 Asia/Kolkata
+OnCalendar=*-*-* 21:30:00 Asia/Kolkata
+Persistent=true
+
+[Install]
+WantedBy=timers.target
