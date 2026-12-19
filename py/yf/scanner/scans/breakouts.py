@@ -39,7 +39,7 @@ GLB = Scan(
              Col("months", "Months since", "int"), Col("above", "Close above line %", "pct")],
     summary="First monthly close above an all-time high that has stood for at least two months.",
     looks_for=WHY_HIGHS + """<p>The <b>green line</b> is the stock's all-time high (intramonth high), but only once it has stood for at least two months. A fresh high from last month does not count, because price first has to top out and pull back. A stock appears when the previous month closed below the line and this month closes above it: the first monthly close above a tested peak.</p>
-<p><i>The green line breakout comes from Dr. Eric Wish, a US trader and retired professor who devised it and made it popular on his Wishing Wealth blog. He draws the line on monthly charts and looks for strong stocks that break above it.</i></p>""" + MONTHLY_NOTE,
+<p><i>The green line breakout comes from Dr. Eric Wish, who devised it and made it popular on his Wishing Wealth blog. He draws the line on monthly charts and looks for strong stocks that break above it.</i></p>""" + MONTHLY_NOTE,
     how_to_read="<p><b>Months since</b> is the length of the base. Longer bases tend to give stronger moves. <b>Close above line %</b> shows how stretched the breakout already is. A close only just above the line can still fail back into the base.</p>",
     caveats="<p>A breakout needs follow-through. Check volume on the breakout month (see the limevolume page) and the stock's relative strength before acting.</p>",
 )
