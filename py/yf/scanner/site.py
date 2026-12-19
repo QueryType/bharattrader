@@ -5,6 +5,7 @@ Each scan page explains the scan for traders and carries the disclaimer.
 """
 import html
 import json
+from urllib.parse import quote
 from datetime import date, datetime
 
 from . import config, data, insights, runner
@@ -102,7 +103,7 @@ def nice_date(s, month=False):
 
 
 def tv(sym):
-    return "https://www.tradingview.com/chart/?symbol=NSE:" + sym.replace("-", "_").replace("&", "_")
+    return "https://www.stockscans.in/charts/" + quote("NSE:" + sym, safe="")
 
 
 def cell(col, row, new=False):
