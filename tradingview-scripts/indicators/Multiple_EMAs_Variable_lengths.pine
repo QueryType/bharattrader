@@ -1,0 +1,34 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=4
+study("Mutliple EMAs", shorttitle="Multi EMAs", overlay=true)
+
+//Input
+source = input(title="Source", type=input.source, defval=close)
+ema1Day = input(50, type=input.integer, minval=1, title="Day EMA Ultra Fast")
+ema2Day = input(100, type=input.integer, minval=1, title="Day EMA Fast")
+ema3Day = input(200, type=input.integer, minval=1, title="Day EMA Medium")
+ema4Day = input(300, type=input.integer, minval=1, title="Day Slow")
+ema5Day = input(400, type=input.integer, minval=1, title="Day Ultra Slow")
+switchOnIntraDay = input(title="Auto Switch on IntraDay", type=input.bool, defval=true)
+ema1IntraDay = input(20, type=input.integer, minval=1, title="Intraday EMA Ultra Fast")
+ema2IntraDay = input(50, type=input.integer, minval=1, title="Intraday EMA Fast")
+ema3IntraDay = input(100, type=input.integer, minval=1, title="Intraday EMA Medium")
+ema4IntraDay = input(200, type=input.integer, minval=1, title="Intraday EMA Slow")
+ema5IntraDay = input(400, type=input.integer, minval=1, title="Intraday EMA Ultra Slow")
+
+//Set up
+ema1 = timeframe.isintraday and switchOnIntraDay ? ema1IntraDay : ema1Day
+ema2 = timeframe.isintraday and switchOnIntraDay ? ema2IntraDay : ema2Day
+ema3 = timeframe.isintraday and switchOnIntraDay ? ema3IntraDay : ema3Day
+ema4 = timeframe.isintraday and switchOnIntraDay ? ema4IntraDay : ema4Day
+ema5 = timeframe.isintraday and switchOnIntraDay ? ema5IntraDay : ema5Day
+
+
+//Plot
+plot(ema(source, ema1), color=color.yellow, title="EMA Ultra Fast")
+plot(ema(source, ema2), color=color.blue, title="EMA Fast")
+plot(ema(source, ema3), color=color.green, title="EMA Medium")
+plot(ema(source, ema4), color=color.red, title="EMA Slow")
+plot(ema(source, ema5), color=color.white, title="EMA Ultra Slow")

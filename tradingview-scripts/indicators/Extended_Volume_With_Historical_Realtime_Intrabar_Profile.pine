@@ -1,0 +1,207 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=5
+indicator('Extended Volume With Historical & Realtime Intrabar Profile', 'EVP', format=format.volume)
+
+//Input
+
+showApproxLastHourVolumes = input.bool(title='IntraBar Volumes', group='lastVolume', defval=false, tooltip='Important!!! Confirm from other sources.\nThis data is approximate and can be wrong!!')
+lastDurationminutes = input.int(title='Lookback min', defval=30, step=15, minval=15, maxval=210, group='lastVolume', inline='lhv', tooltip='For realtime bars, only forward rolling minutes')
+totalSpanMinutes = input.int(title='Total 15m Spans', defval=25, step=5, minval=5, maxval=1000, group='lastVolume', inline='lhv', tooltip='Total 15 minutes chunks of the timeframe bar')
+plotOnlyLast = input.bool(title='Show Only Intrabar Volumes', defval=false, group='lastVolume', inline='pbx')
+showVolBuzzBox = input.bool(title='RT Box', defval=false, group='lastVolume', inline='pbx')
+
+showDailyAvg = input.bool(title='', defval=true, group='Volume Averages', inline='dva')
+dailyAvg = input.int(title='Daily Avg Lookback', defval=100, maxval=500, group='Volume Averages', inline='dva')
+showWeeklyAvg = input.bool(title='', defval=false, group='Volume Averages', inline='wva')
+weeklyAvg = input.int(title='Weekly Avg Lookback', defval=10, maxval=200, group='Volume Averages', inline='wva')
+showLastHrAvg = input.bool(title='', defval=false, group='Volume Averages', inline='lasthva', tooltip='Only when "Show Only Intrabar Volumes" is enabled')
+lasthrAvgLength = input.int(title='Intrabars Avg Lookback', defval=21, maxval=200, group='Volume Averages', inline='lasthva')
+
+txt_color = input.color(color.new(color.navy, 5), 'Label Color', group='Colors & Debug')
+showspecialLbl = input.bool(title='Enchanced Info', defval=false, group='Colors & Debug')
+showlabel = input.bool(title='', defval=false, group='Colors & Debug', inline='gdb')
+lblOffset = input.int(title='Candle(n)', defval=0, maxval=1000, minval=0, step=1, group='Colors & Debug', inline='gdb')
+
+//Functions
+// ————— Prints a message in the lower-right of the chart.
+//Learnt a lot from LucF's code
+//Calculate Rolling _intervalInSec volumes for realtime bars
+f_realTimeRollingVolume(_intervalInSec) =>
+    varip lastVolume = volume
+    varip startTime = timenow
+    varip startVolume = volume
+    varip lastCumTpVolume = 0.0
+    varip startPrice = close
+    varip lastPrice = 0.0
+    if barstate.isrealtime and volume != lastVolume  //Volume tick
+        elapsedFromStart = (timenow - startTime) / 1000
+        if elapsedFromStart < _intervalInSec  //_intervalInSec is not elapsed, get delta
+            lastCumTpVolume := volume - startVolume
+            lastCumTpVolume
+        else
+            //start over for rolling _intervalInSec
+            startTime := timenow
+            startVolume := volume
+            lastCumTpVolume := 0.0
+            lastCumTpVolume
+        lastVolume := volume
+        lastPrice := close
+        lastPrice
+
+    if barstate.isnew  //reset for new bar
+        lastVolume := volume
+        startTime := timenow
+        startVolume := volume
+        lastCumTpVolume := 0.0
+        startPrice := close
+        startPrice
+    [lastCumTpVolume, startTime, startVolume, startPrice]
+
+//security() will iterate over each intrabar of _chartTf
+f_intrabarCumVolumeLastNBars(_chartTf, _startbar, _endbar) =>
+    // string _chartTf: chart TF in `timeframe.period` format. It is used to detect the first intrabar.
+    var float _cumvol = na
+    var int _intrabars = na
+    var float _startPrice = na
+    var float _priceChng = na
+    if ta.change(time(_chartTf))
+        // First intrabar detected: reset data.
+        _intrabars := 1
+        _cumvol := 0
+        _cumvol
+    else
+        _intrabars := _intrabars + 1
+        _intrabars
+    if _intrabars >= _startbar and _intrabars <= _endbar
+        _cumvol := _cumvol + volume
+        if _intrabars == _startbar
+            _startPrice := open
+            _startPrice
+        if _intrabars == _endbar
+            _priceChng := math.round((high - _startPrice) / _startPrice * 100, 2)
+            _priceChng
+    [_cumvol, _priceChng]
+
+f_intrabarVolumes(_chartTf, _intrabarTf, _startbar, _endbar) =>
+    [_cumvol, _priceChng] = request.security(syminfo.tickerid, _intrabarTf, f_intrabarCumVolumeLastNBars(_chartTf, _startbar, _endbar))
+    [_cumvol, _priceChng]
+//Done Intraday inspection functions
+
+approximateLastHourVolumes() =>
+    n15MinSessions = lastDurationminutes / 15
+    //25 total in a day - Indian Markets
+    startBar = totalSpanMinutes - n15MinSessions + 1
+    [last30mVolume, last30mPriceChng] = f_intrabarVolumes('D', '15', startBar, totalSpanMinutes)  //try to get as much
+    [last30mVolume, last30mPriceChng]
+
+dailyVolumeAverage() =>
+    dAvg = request.security(syminfo.tickerid, 'D', ta.sma(volume, dailyAvg))
+    dAvg
+
+
+weeklyVolumeAverage() =>
+    wAvg = request.security(syminfo.tickerid, 'W', ta.sma(volume, weeklyAvg))
+    wAvg
+
+isUpDay() =>
+    close > close[1]
+
+isUpVol() =>
+    volume > volume[1]
+
+isConstructiveVolume() =>
+    var cr = (close - low) / (high - low) - 1
+    isUpDay() and cr > 0.5 or not isUpDay() and volume < dailyVolumeAverage()
+
+timeToDateStr(_time) =>
+    _dateStr = str.tostring(dayofmonth(_time), '00') + '-' + str.tostring(month(_time), '00') + '-' + str.tostring(year(_time), '00')
+    _dateStr
+
+//Set up
+//Time of day for current candle in session
+//plotchar(f_getchartTimeFrame(),"f_getchartTimeFrame","")
+timeOfDayRemainingMinutes = (time_close - timenow) / (1000 * 60)  //Only to be valid for intraday
+startLast30mVolumeAnalysis = timeOfDayRemainingMinutes <= lastDurationminutes
+//Calculations of intraday volumes For Historical Bars
+[last30mVolume, last30mPriceChng] = approximateLastHourVolumes()
+dailyVolumeAvgPct = (volume / dailyVolumeAverage() - 1) * 100
+weeklyVolumeAvgPct = (volume / weeklyVolumeAverage() - 1) * 100
+lasthrAvg = ta.sma(last30mVolume, lasthrAvgLength)
+last5DayAvg = ta.sma(last30mVolume, 5)
+dayLimitCrossed = last30mVolume > last5DayAvg * 1.5
+last30mVolumePct = math.round(last30mVolume / last5DayAvg, 1)
+
+//Realtime Bar
+[realTimeRolling30mVolume, realTimeRolling30mVolStartTime, startVolume, startPrice] = f_realTimeRollingVolume(lastDurationminutes * 60)
+elapsedTimeRollingVolume = (timenow - realTimeRolling30mVolStartTime) / (1000 * 60)
+elapsedTimeRollingPriceChng = (close - startPrice) / startPrice * 100
+//Realtime Volume Buzz
+volbuzz = (realTimeRolling30mVolume / lasthrAvg - 1) * 100
+//plotchar(volbuzz,"nudge","",color=volbuzz > 0 ? color.teal : color.red)
+//plotchar(elapsedTimeRollingVolume,"elapsedTimeRollingVolume", "")
+
+//Volume Day conditions
+//Highs
+HighVolume52W = request.security(syminfo.tickerid, 'D', ta.highest(volume[1], 365))
+volumeGreatestIn52W = volume > HighVolume52W
+
+//Colors
+COLOR_LIME = color.new(color.lime, 20)
+COLOR_TEAL = color.new(color.teal, 20)
+COLOR_BLUE = color.new(color.blue, 15)
+COLOR_FUCHSIA = color.new(color.fuchsia, 15)
+COLOR_ORANGE = color.new(color.orange, 15)
+
+isUpDay_1 = isUpDay()
+volumebarColor = isUpDay_1 ? COLOR_BLUE : COLOR_FUCHSIA
+isUpDay_2 = isUpDay()
+isUpVol_1 = isUpVol()
+dailyVolumeAverage_1 = dailyVolumeAverage()
+volumebarColor := isUpDay_2 and isUpVol_1 and volume > dailyVolumeAverage_1 ? COLOR_TEAL : volumebarColor
+isUpVol_2 = isUpVol()
+isConstructiveVolume_1 = isConstructiveVolume()
+volumebarColor := not isUpVol_2 and isConstructiveVolume_1 ? COLOR_ORANGE : volumebarColor
+isUpDay_3 = isUpDay()
+weeklyVolumeAverage_1 = weeklyVolumeAverage()
+volumebarColor := isUpDay_3 and volume > weeklyVolumeAverage_1 ? COLOR_LIME : volumebarColor
+
+//Special Text
+specialMentionlblTxt = volumeGreatestIn52W ? '1Yr H\n' : na
+
+specialMentionlblTxt := specialMentionlblTxt + (dayLimitCrossed ? 'HD:' + str.tostring(last30mVolumePct, '#.##') + 'x\n' : na)
+specialMentionlblTxt := specialMentionlblTxt + (dayLimitCrossed ? 'Chg:' + str.tostring(last30mPriceChng, '#.##') + '%\n' : na)
+specialMentionlblTxt := specialMentionlblTxt + (dailyVolumeAvgPct > 0.0 ? 'Av: +' + str.tostring(dailyVolumeAvgPct, '#.##') + '%' : na)
+
+//Vol Buzz for realtime bar
+volBuzzlblTxt = 'Elasped: ' + str.tostring(elapsedTimeRollingVolume, '#') + ' min\nVol: ' + str.tostring(elapsedTimeRollingVolume, '#') + str.tostring(realTimeRolling30mVolume, format.volume) + '\nChng%: ' + str.tostring(elapsedTimeRollingPriceChng, '#.##') + '\nNudge%: ' + str.tostring(volbuzz, '#')
+//Resolve Plots
+plotDailyAvg = not plotOnlyLast and showDailyAvg
+plotWeeklyAvg = not plotOnlyLast and showWeeklyAvg
+plotLastHourVol = not barstate.isrealtime and (plotOnlyLast or showApproxLastHourVolumes)
+plotRolling30mVol = barstate.isrealtime
+plotVolume = not plotOnlyLast
+plotLastHrAvg = plotOnlyLast and showLastHrAvg
+plotvolBuzzBox = barstate.isrealtime and showVolBuzzBox and showApproxLastHourVolumes
+
+//Plot
+lblSpecialYaxis = showspecialLbl and plotOnlyLast ? last30mVolume : volume
+lblvolBuzzYaxis = plotvolBuzzBox ? realTimeRolling30mVolume : volume
+lblSpecial = showspecialLbl and (volumeGreatestIn52W or dayLimitCrossed) ? label.new(bar_index, lblSpecialYaxis, color=color.new(color.green, 100), size=size.small, text=specialMentionlblTxt, textcolor=txt_color, textalign=text.align_center) : na
+plot(plotVolume ? volume : na, style=plot.style_columns, title='Daily Volume', linewidth=20, color=volumebarColor)
+plot(plotLastHourVol ? last30mVolume : na, style=plot.style_columns, title='Last minute Volume', linewidth=20, color=txt_color)
+plot(plotRolling30mVol ? realTimeRolling30mVolume : na, style=plot.style_columns, title='Last 30m Volume', linewidth=20, color=txt_color)
+//plotchar(plotRolling30mVol ? elapsedTimeRollingVolume : na, "elapsedTimeRollingVolume", "")
+plot(plotDailyAvg ? dailyVolumeAverage() : na, color=color.new(color.orange, 0), linewidth=2)
+plot(plotWeeklyAvg ? weeklyVolumeAverage() : na, color=color.new(color.blue, 0), linewidth=2)
+plot(plotLastHrAvg ? lasthrAvg : na, color=color.new(color.orange, 0), linewidth=2)
+
+//Debug & info
+lastHourTxt = timeToDateStr(time[lblOffset]) + '\nVolume: ' + str.tostring(volume[lblOffset], format.volume) + '\nLast Volume%: ' + str.tostring(last30mVolumePct[lblOffset], '#.##')
+lblTxt = lastHourTxt + '\n>DailyAvg%: ' + str.tostring(dailyVolumeAvgPct[lblOffset], '#.##') + '\n>WeeklyAvg%: ' + str.tostring(weeklyVolumeAvgPct[lblOffset], '#.##')
+if barstate.islast
+    lbl1 = showlabel ? label.new(bar_index - lblOffset, lblSpecialYaxis, text=lblTxt, textcolor=color.new(color.white, 5), textalign=text.align_left) : na
+    label.delete(lbl1[1])
+    lbl2 = plotvolBuzzBox ? label.new(bar_index - lblOffset, lblvolBuzzYaxis, text=volBuzzlblTxt, color=color.new(color.white, 100), textcolor=txt_color, size=size.small, style=label.style_label_left, textalign=text.align_left) : na
+    label.delete(lbl2[1])

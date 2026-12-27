@@ -1,0 +1,90 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=6
+indicator('Static & Adaptive Relative Strength', shorttitle='Static & Adaptive RS', max_bars_back=500)
+
+//Input
+source = input(title='Source', defval=close)
+comparativeTickerId = input.symbol('NSE:NIFTY', title='Comparative Symbol')
+
+showNearRS = input(defval=true, title='Show Static RS', group="Static")
+nearLength = input.int(123, minval=1, title='Static Period', group="Static")
+showFarRS = input(defval=true, title='Show Adaptive RS', group="Adaptive")
+rsReferenceTime = input.time(defval=timestamp('10 May 2024 00:00:00 +0000'), title='Adapative RS', group="Adaptive")
+isARSDateOverride = input.bool(false, title='', group="Adaptive", inline="mars")
+manualARSLength = input.int(123, minval=1, title='Manual Override Period', group="Adaptive", inline="mars")
+showRefDateLbl = input(defval=true, title='Show Reference Date Labels')
+toggleRSColor = input(defval=false, title='Toggle RS Color on Crossovers')
+showZeroLine = input(defval=true, title='Show Zero Line')
+alertCondition = input.string(title='Alert Condition', defval='Crossing', options=['Crossing', 'Greater or Less'])
+thresholdLevel = input.float(title='Alert Threshold', step=0.1, defval=0.0)
+thresholdFreq = input.string(title='Alert on Candle', defval='Start', options=['Start', 'Close'])
+
+//Functions
+//Ref Day Bar
+isRefDayBar(testTime) =>
+    time[1] < testTime and time >= testTime
+    
+arsLength(_arsbarIndex) =>
+    last_bar_index - _arsbarIndex
+
+//Configure Alerts
+trigger_RS_alert(rsType, value, crossoverLevel) =>
+    isOver = alertCondition == 'Crossing' ? ta.crossover(value, crossoverLevel) : value >= crossoverLevel
+    isUnder = alertCondition == 'Crossing' ? ta.crossunder(value, crossoverLevel) : value < crossoverLevel
+    _alertTextCrossover = rsType + ' - Above threshold of: ' + str.tostring(crossoverLevel) + ' with a value of: ' + str.tostring(value, '#0.00')
+    _alertTextCrossunder = rsType + ' - Below threshold of: ' + str.tostring(crossoverLevel) + ' with a value of: ' + str.tostring(value, '#0.00')
+    alertFreq = thresholdFreq == 'Start' ? alert.freq_once_per_bar : alert.freq_once_per_bar_close
+    if isOver
+        alert(_alertTextCrossover, alertFreq)
+    if isUnder
+        alert(_alertTextCrossunder, alertFreq)
+
+//Set up
+var farLength = 0
+baseSymbol = request.security(syminfo.tickerid, timeframe.period, source)
+comparativeSymbol = request.security(comparativeTickerId, timeframe.period, source)
+farLength := isRefDayBar(rsReferenceTime) ? arsLength(bar_index) : farLength[1]
+
+//Plot
+plot(showZeroLine ? 0 : na, title='Zero Line', linewidth=2, color=color.new(color.red, 0))
+farRS = baseSymbol / baseSymbol[farLength] / (comparativeSymbol / comparativeSymbol[farLength]) - 1
+nearRS = baseSymbol / baseSymbol[nearLength] / (comparativeSymbol / comparativeSymbol[nearLength]) - 1
+manualARS = baseSymbol / baseSymbol[manualARSLength] / (comparativeSymbol / comparativeSymbol[manualARSLength]) - 1 
+
+refFarDay = showRefDateLbl and barstate.islast ? dayofmonth(time[farLength]) : na
+refFarMonth = showRefDateLbl and barstate.islast ? month(time[farLength]) : na
+refFarYear = showRefDateLbl and barstate.islast ? year(time[farLength]) : na
+refFarLabelStyle = farRS[farLength] > 0 ? label.style_label_up : label.style_label_down
+
+refNearDay = showRefDateLbl and barstate.islast ? dayofmonth(time[nearLength]) : na
+refNearMonth = showRefDateLbl and barstate.islast ? month(time[nearLength]) : na
+refNearYear = showRefDateLbl and barstate.islast ? year(time[nearLength]) : na
+refNearLabelStyle = nearRS[nearLength] > 0 ? label.style_label_up : label.style_label_down
+
+refmARSDay = showRefDateLbl and barstate.islast ? dayofmonth(time[farLength]) : na
+refmARSMonth = showRefDateLbl and barstate.islast ? month(time[farLength]) : na
+refmARSYear = showRefDateLbl and barstate.islast ? year(time[farLength]) : na
+refmARSLabelStyle = farRS[farLength] > 0 ? label.style_label_up : label.style_label_down
+
+refmanualARSDateLabel = showRefDateLbl and isARSDateOverride and barstate.islast and showFarRS ? label.new(bar_index - manualARSLength, 0, text='RS-' + str.tostring(manualARSLength) + ' reference, ' + str.tostring(refmARSDay) + '-' + str.tostring(refmARSMonth) + '-' + str.tostring(refmARSYear), color=color.blue, style=refmARSLabelStyle, yloc=yloc.price) : na
+refFarDateLabel = showRefDateLbl and not isARSDateOverride and barstate.islast and showFarRS ? label.new(bar_index - farLength, 0, text='RS-' + str.tostring(farLength) + ' reference, ' + str.tostring(refFarDay) + '-' + str.tostring(refFarMonth) + '-' + str.tostring(refFarYear), color=color.blue, style=refFarLabelStyle, yloc=yloc.price) : na
+refNearDateLabel = showRefDateLbl and barstate.islast and showNearRS ? label.new(bar_index - nearLength, 0, text='RS-' + str.tostring(nearLength) + ' reference, ' + str.tostring(refNearDay) + '-' + str.tostring(refNearMonth) + '-' + str.tostring(refNearYear), color=color.blue, style=refNearLabelStyle, yloc=yloc.price) : na
+
+plotManualRSColor = toggleRSColor ? manualARS > 0 ? color.teal : color.maroon : color.purple
+plotFarRSColor = toggleRSColor ? farRS > 0 ? color.teal : color.maroon : color.purple
+plotNearRSColor = toggleRSColor ? nearRS > 0 ? color.green : color.red : color.blue
+
+plot(showNearRS ? nearRS : na, title='Static RS', linewidth=2, color=plotNearRSColor)
+plot(showFarRS and not isARSDateOverride and farLength >= 0? farRS : na, title='ARS RS', linewidth=2, color=plotFarRSColor)
+plot(showFarRS and isARSDateOverride ? manualARS : na, title='Manual ARS RS', linewidth=2, color=plotManualRSColor)
+
+//Switch on alerts
+trigger_RS_alert('Static RS', nearRS, thresholdLevel)
+trigger_RS_alert('ARS RS', farRS, thresholdLevel)
+
+//alertconditions for screener
+alertcondition(farRS[1] <= 0 and farRS >= 0, "ARS Crossover", "ARS Crossover")
+alertcondition(manualARS[1] <= 0 and manualARS >= 0, "manualARS Crossover", "manualARS Crossover")
+alertcondition(nearRS[1] <= 0 and nearRS >= 0, "SRS Crossover", "SRS Crossover")

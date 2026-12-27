@@ -1,0 +1,83 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=5
+indicator('Comparative Relative Strength', shorttitle='Comparitive RS')
+
+//Input
+source = input(title='Source', defval=close)
+comparativeTickerId = input.symbol('NSE:NIFTY', title='Comparative Symbol')
+showAsCandles = input.bool(false, "Show as Candles")
+showMA = input(defval=false, title='', inline="ma", group="CRS Moving Avg")
+lenghtMA = input.int(10, minval=1, title='Period', inline="ma", group="CRS Moving Avg")
+colorTrend = input(defval=true, title='Color Average Trend', inline="ma2", group="CRS Moving Avg")
+lookbackMATrend = input.int(title="Lookback", minval=1, defval=3, inline="ma2",group="CRS Moving Avg")
+patternBars = input.int(title='Number of Pattern Bars', defval=23, minval=1, group="CRS Trend", inline="patbars")
+showTable = input(defval=true, title='Trend Table', group="CRS Trend", inline="showtrend")
+tablePosition = input.string(title='Table Position', defval='Top Right', options=['Top Left', 'Top Right', 'Bottom Left', 'Bottom Right'], group="CRS Trend")
+
+
+//Set up
+baseSymbol = request.security(syminfo.tickerid, timeframe.period, source)
+comparativeSymbol = request.security(comparativeTickerId, timeframe.period, source)
+
+//ratios for candle
+cs_o = request.security(comparativeTickerId, timeframe.period, open)
+cs_h = request.security(comparativeTickerId, timeframe.period, high)
+cs_l = request.security(comparativeTickerId, timeframe.period, low)
+cs_c = request.security(comparativeTickerId, timeframe.period, close)
+
+bs_o = request.security(syminfo.tickerid, timeframe.period, open)
+bs_h = request.security(syminfo.tickerid, timeframe.period, high)
+bs_l = request.security(syminfo.tickerid, timeframe.period, low)
+bs_c = request.security(syminfo.tickerid, timeframe.period, close)
+
+//Current CRS
+ratio_o = bs_o / cs_o
+ratio_h = bs_h / cs_h
+ratio_l = bs_l / cs_l
+ratio_c = bs_c / cs_c
+
+// Create table
+var table crsTable = table.new(position=tablePosition == 'Top Right' ? position.top_right : tablePosition == 'Top Left' ? position.top_left : tablePosition == 'Bottom Left' ? position.bottom_left : position.bottom_right, columns=2, rows=24, bgcolor=color.new(color.white, 0))
+
+
+//Calculations
+crs = baseSymbol / comparativeSymbol
+crsSma = ta.sma(crs, lenghtMA)
+//Color
+baseColor = color.new(color.blue, 0)
+crsRising =  ta.rising(crsSma, lookbackMATrend)
+crsFalling = ta.falling(crsSma, lookbackMATrend)
+crsColor = colorTrend ? crsRising ? color.new(color.green, 0) : crsFalling ? color.new(color.red, 0) : baseColor : baseColor
+crsCandleColor = ratio_c > ratio_o ? color.teal : color.red
+
+// CRS Score calculation
+var int crsScore = 0
+if crsRising
+    crsScore := crsScore > 0 ? crsScore + 1 : 1
+else if crsFalling
+    crsScore := crsScore < 0 ? crsScore - 1 : -1
+else
+    crsScore := 0
+
+//CRS Pattern
+crspattern = crsRising ? 'G' : crsFalling ? 'R' : 'S'
+
+// Fill table
+if barstate.islast and showTable
+    len = bar_index >= patternBars ? patternBars : bar_index
+    var string str_crsPattern = ""
+    for i = 0 to len - 1
+        trend = str.tostring(crspattern[i])
+        str_crsPattern := trend + str_crsPattern
+
+    table.cell(crsTable, 0, 0, "CRS Score", text_color=color.white, bgcolor=color.gray)
+    table.cell(crsTable, 1, 0, str.tostring(crsScore), text_color=color.black, bgcolor=crsColor)
+    table.cell(crsTable, 0, 1, "Pattern", text_color=color.white, bgcolor=color.gray)
+    table.cell(crsTable, 1, 1, str_crsPattern, text_color=color.black, bgcolor = crsColor)
+
+//Plot
+plot(not showAsCandles? crs : na, title='CRS', color=color.new(color.orange, 0), linewidth=2)
+plotcandle(showAsCandles ? ratio_o : na, ratio_h, ratio_l, ratio_c, "CRS Candles", color = crsCandleColor, wickcolor = crsCandleColor, bordercolor = crsCandleColor)
+plot(showMA ? crsSma : na, color=crsColor, title='MA', linewidth=2)

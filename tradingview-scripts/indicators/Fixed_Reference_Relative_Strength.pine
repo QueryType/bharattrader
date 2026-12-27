@@ -1,0 +1,57 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=6
+indicator('Fixed And Static Reference Relative Strength', shorttitle='Fixed & Static Reference RS')
+
+//Input
+source = input(title='Source', defval=close)
+comparativeTickerId = input.symbol('NSE:NIFTY', title='Comparative Symbol')
+//Input RS Reference Date
+rsReferenceTime = input.time(defval=timestamp('10 May 2024 00:00:00 +0000'), title='RS Reference Date')
+srsLength = input.int(123, minval=1, title='Static Reference Lookback')
+arsThresh = input.float(0.2, minval=0.0, title='ARS Threshold Level')
+showZeroLine = input(defval=true, title='Show Zero Line')
+showSRS = input(defval=true, title='Show SRS')
+toggleRSColor = input(defval=true, title='Toggle RS Color on Crossovers')
+showARSThresh = input(defval=true, title='Show ARS Threshold Marker')
+
+//Function
+isRefDayBar(testTime) =>
+    time[1] < testTime and time >= testTime
+
+//Set up
+var isRefDayOutOfRange = false
+float bs_ref = 0.0
+float cs_ref = 0.0
+
+//Bar ahead refDay
+isRefBar = isRefDayBar(rsReferenceTime)
+isBarAheadOfRef = time > rsReferenceTime
+baseSymbol = request.security(syminfo.tickerid, timeframe.period, source)
+comparativeSymbol = request.security(comparativeTickerId, timeframe.period, source)
+
+//Ref CRS
+bs_ref := isRefBar ? baseSymbol : bs_ref[1]
+cs_ref := isRefBar ? comparativeSymbol : cs_ref[1]
+
+//Calculations
+ars = baseSymbol / bs_ref / (comparativeSymbol / cs_ref) - 1
+srs = baseSymbol / baseSymbol[srsLength] / (comparativeSymbol / comparativeSymbol[srsLength]) - 1
+changeOnARSThresh = ars[1] < arsThresh and ars >= arsThresh and showARSThresh
+iff_1 = ars > 0 ? color.purple : color.red
+arsColor = toggleRSColor ? iff_1 : color.purple
+arsColor := changeOnARSThresh ? color.fuchsia : arsColor
+iff_2 = srs > 0 ? color.teal : color.maroon
+srsColor = toggleRSColor ? iff_2 : color.teal
+
+//Plot
+hline(showARSThresh ? arsThresh : na)
+plot(showZeroLine ? 0 : na, linewidth=2, color=color.new(color.maroon, 0), title='Zero Line')
+plot(isBarAheadOfRef ? ars : na, title='ARS', color=arsColor, linewidth=2)
+plot(showSRS ? srs : na, title='SRS', color=srsColor, linewidth=2)
+//alert conditions
+alertcondition(ars>0, "+ARS","ARS Positive")
+alertcondition(srs>0, "+SRS","SRS Positive")
+alertcondition(ars<=0, "-ARS","ARS Negative")
+alertcondition(srs<=0, "-SRS","SRS Negative")

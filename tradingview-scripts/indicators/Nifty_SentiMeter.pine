@@ -1,0 +1,50 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=5
+indicator("Nifty Sentiment On Dail yOnly", shorttitle = 'NiftyMeter')
+
+//Set up
+var table perfTable = table.new(position.top_right, 3, 2, border_width = 3)
+LIGHTTRANSP = 90
+AVGTRANSP   = 80
+HEAVYTRANSP = 70
+
+f_fillCell(_table, _column, _row, _value, _timeframe, color) =>
+    _transp = math.abs(_value) > 10 ? HEAVYTRANSP :math.abs(_value) > 5 ? AVGTRANSP : LIGHTTRANSP
+    _cellText = str.tostring(_value, "#.##") + "\n" + _timeframe
+    table.cell(_table, _column, _row, _cellText, bgcolor = color.new(color, 100), text_color = color.new(color, _transp), width = 6)
+
+
+//Functions
+getIntensity(lower, upper, vix) =>
+    (((upper - vix)/(upper - lower)) * 40) + 50
+
+getSentimeter(vix) =>
+    sentiColor = color.new(color.white, 100)
+    if (vix < 16) 
+        transp = getIntensity(5, 15.99, vix)
+        sentiColor := color.new(color.green, transp)
+    if (vix >= 16 and vix < 20)
+        transp = getIntensity(16, 19.99, vix)
+        sentiColor := color.new(color.blue, transp)
+    if (vix >= 20)
+        transp = getIntensity(20, 30, vix)
+        sentiColor := color.new(color.red, transp)
+    sentiColor
+
+//Calc
+nifty = request.security('NSE:NIFTY', timeframe.period, close) 
+indiavix = request.security('NSE:INDIAVIX', timeframe.period, close) 
+sentiColor = getSentimeter(indiavix)
+sma_vix = ta.sma(indiavix, 11)
+sma_vix_rising = ta.rising(sma_vix, 3)
+sma_vix_falling = ta.falling(sma_vix, 3)
+sma_vix_sentiColor = sma_vix_rising ? color.red : sma_vix_falling ? color.green : color.blue
+
+//Plot
+plot(20, color = sentiColor, linewidth = 25, title="Slow")
+plot(30, color = sma_vix_sentiColor, linewidth = 5, title="Fast")
+plot(55, color = color.new(color.black, 100))
+if barstate.islast
+    f_fillCell(perfTable, 0, 0, indiavix, syminfo.ticker("NSE:INDIAVIX"), sma_vix_sentiColor)

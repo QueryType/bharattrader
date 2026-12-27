@@ -1,0 +1,231 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// This code uses Make Your Own Index by Stefan @Scheplick 
+// Updated by @bharatTrader for multiple enhancements
+// Modified: Progressive data inclusion for instruments with different start dates
+// Enhancement: Equi-weight option for equal distribution across active constituents
+
+//@version=6
+indicator(title="Make Your Own Index", shorttitle="MyIndex", overlay=false)
+
+// Inputs
+// Equi-weight toggle
+use_equiweight = input.bool(false, "Use Equi-Weights", group="Weighting")
+
+//Symbol List
+symbol_1    = input.bool(title='Symbol 1', defval=true, inline='1')
+ticker_1    = input.symbol(title='', defval='ASHOKLEY', inline='1')
+weighting_1 = input.float(title='Weight %', defval=10, inline='1') / 100.0
+
+symbol_2    = input.bool(title='Symbol 2', defval=true, inline='2')
+ticker_2    = input.symbol(title='', defval='NSE:GNA', inline='2')
+weighting_2 = input.float(title='Weight %', defval=10, inline='2') / 100.0
+
+symbol_3    = input.bool(title='Symbol 3', defval=true, inline='3')
+ticker_3    = input.symbol(title='', defval='NSE:CRAFTSMAN', inline='3')
+weighting_3 = input.float(title='Weight %', defval=10, inline='3') / 100.0
+
+symbol_4    = input.bool(title='Symbol 4', defval=true, inline='4')
+ticker_4    = input.symbol(title='', defval='NSE:AUTOAXLES', inline='4')
+weighting_4 = input.float(title='Weight %', defval=10, inline='4') / 100.0
+
+symbol_5    = input.bool(title='Symbol 5', defval=true, inline='5')
+ticker_5    = input.symbol(title='', defval='NSE:JAMNAAUTO', inline='5')
+weighting_5 = input.float(title='Weight %', defval=10, inline='5') / 100.0
+
+symbol_6    = input.bool(title='Symbol 6', defval=true, inline='6')
+ticker_6    = input.symbol(title='', defval='NSE:TMCV', inline='6')
+weighting_6 = input.float(title='Weight %', defval=10, inline='6') / 100.0
+
+symbol_7    = input.bool(title='Symbol 7', defval=false, inline='7')
+ticker_7    = input.symbol(title='', defval='', inline='7')
+weighting_7 = input.float(title='Weight %', defval=0, inline='7') / 100.0
+
+symbol_8    = input.bool(title='Symbol 8', defval=false, inline='8')
+ticker_8    = input.symbol(title='', defval='', inline='8')
+weighting_8 = input.float(title='Weight %', defval=0, inline='8') / 100.0
+
+symbol_9    = input.bool(title='Symbol 9', defval=false, inline='9')
+ticker_9    = input.symbol(title='', defval='', inline='9')
+weighting_9 = input.float(title='Weight %', defval=0, inline='9') / 100.0
+
+symbol_10    = input.bool(title='Symbol 10', defval=false, inline='10')
+ticker_10    = input.symbol(title='', defval='', inline='10')
+weighting_10 = input.float(title='Weight %', defval=0, inline='10') / 100.0
+
+// If Benchmark is needed
+is_benchmark = input.bool(false,"",group = "Benchmark Index")
+is_plotnormalized = input.bool(false,"Normalize Plot",group = "Benchmark Index")
+benchmark_index_ticker = input.symbol("NSE:NIFTY", "Benchmark Index", group = "Benchmark Index")
+
+// Style Settings
+indexColor = input.color(title="Index Color", defval=color.blue, group="Style")
+benchmarkColor = input.color(title="Benchmark Color", defval=color.orange, group="Style")
+showPriceTable = input.bool(title="Show Price Table", defval=false, group="Style")
+showCompositionChange = input.bool(title="Show Composition Changes", defval=true, group="Style")
+
+// Get benchmark_index with normalization to match index scale
+benchmark_index_close = request.security(benchmark_index_ticker, timeframe.period, close)
+
+symcalc01 = symbol_1 ? request.security(ticker_1, timeframe.period, close) : na
+symcalc02 = symbol_2 ? request.security(ticker_2, timeframe.period, close) : na
+symcalc03 = symbol_3 ? request.security(ticker_3, timeframe.period, close) : na
+symcalc04 = symbol_4 ? request.security(ticker_4, timeframe.period, close) : na
+symcalc05 = symbol_5 ? request.security(ticker_5, timeframe.period, close) : na
+symcalc06 = symbol_6 ? request.security(ticker_6, timeframe.period, close) : na
+symcalc07 = symbol_7 ? request.security(ticker_7, timeframe.period, close) : na
+symcalc08 = symbol_8 ? request.security(ticker_8, timeframe.period, close) : na
+symcalc09 = symbol_9 ? request.security(ticker_9, timeframe.period, close) : na
+symcalc10 = symbol_10 ? request.security(ticker_10, timeframe.period, close) : na
+
+// Count available symbols (needed for equi-weight calculation)
+symbolCount = (symbol_1 and not na(symcalc01) ? 1 : 0) +
+              (symbol_2 and not na(symcalc02) ? 1 : 0) +
+              (symbol_3 and not na(symcalc03) ? 1 : 0) +
+              (symbol_4 and not na(symcalc04) ? 1 : 0) +
+              (symbol_5 and not na(symcalc05) ? 1 : 0) +
+              (symbol_6 and not na(symcalc06) ? 1 : 0) +
+              (symbol_7 and not na(symcalc07) ? 1 : 0) +
+              (symbol_8 and not na(symcalc08) ? 1 : 0) +
+              (symbol_9 and not na(symcalc09) ? 1 : 0) +
+              (symbol_10 and not na(symcalc10) ? 1 : 0)
+
+// Calculate effective weights based on equi-weight toggle
+effectiveWeight1 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_1
+effectiveWeight2 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_2
+effectiveWeight3 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_3
+effectiveWeight4 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_4
+effectiveWeight5 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_5
+effectiveWeight6 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_6
+effectiveWeight7 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_7
+effectiveWeight8 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_8
+effectiveWeight9 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_9
+effectiveWeight10 = use_equiweight and symbolCount > 0 ? 1.0 / symbolCount : weighting_10
+
+// Calculate contributions - only include if data is available
+contrib1 = symbol_1 and not na(symcalc01) ? symcalc01 * effectiveWeight1 : 0
+contrib2 = symbol_2 and not na(symcalc02) ? symcalc02 * effectiveWeight2 : 0
+contrib3 = symbol_3 and not na(symcalc03) ? symcalc03 * effectiveWeight3 : 0
+contrib4 = symbol_4 and not na(symcalc04) ? symcalc04 * effectiveWeight4 : 0
+contrib5 = symbol_5 and not na(symcalc05) ? symcalc05 * effectiveWeight5 : 0
+contrib6 = symbol_6 and not na(symcalc06) ? symcalc06 * effectiveWeight6 : 0
+contrib7 = symbol_7 and not na(symcalc07) ? symcalc07 * effectiveWeight7 : 0
+contrib8 = symbol_8 and not na(symcalc08) ? symcalc08 * effectiveWeight8 : 0
+contrib9 = symbol_9 and not na(symcalc09) ? symcalc09 * effectiveWeight9 : 0
+contrib10 = symbol_10 and not na(symcalc10) ? symcalc10 * effectiveWeight10 : 0
+
+// Track available weights for normalization
+availWeight1 = symbol_1 and not na(symcalc01) ? effectiveWeight1 : 0
+availWeight2 = symbol_2 and not na(symcalc02) ? effectiveWeight2 : 0
+availWeight3 = symbol_3 and not na(symcalc03) ? effectiveWeight3 : 0
+availWeight4 = symbol_4 and not na(symcalc04) ? effectiveWeight4 : 0
+availWeight5 = symbol_5 and not na(symcalc05) ? effectiveWeight5 : 0
+availWeight6 = symbol_6 and not na(symcalc06) ? effectiveWeight6 : 0
+availWeight7 = symbol_7 and not na(symcalc07) ? effectiveWeight7 : 0
+availWeight8 = symbol_8 and not na(symcalc08) ? effectiveWeight8 : 0
+availWeight9 = symbol_9 and not na(symcalc09) ? effectiveWeight9 : 0
+availWeight10 = symbol_10 and not na(symcalc10) ? effectiveWeight10 : 0
+
+totalContrib = contrib1 + contrib2 + contrib3 + contrib4 + contrib5 + 
+               contrib6 + contrib7 + contrib8 + contrib9 + contrib10
+
+totalAvailWeight = availWeight1 + availWeight2 + availWeight3 + availWeight4 + availWeight5 +
+                   availWeight6 + availWeight7 + availWeight8 + availWeight9 + availWeight10
+
+// Calculate normalized index value
+indexValue = totalAvailWeight > 0 ? totalContrib / totalAvailWeight : na
+// Normalize benchmark to index scale using first visible bar on screen
+// chart.left_visible_bar_time dynamically recalculates when chart is zoomed/unzoomed
+// Get values at the first visible bar on the current chart view
+index_at_visible_left = ta.valuewhen(time == chart.left_visible_bar_time and not na(indexValue), indexValue, 0)
+benchmark_at_visible_left = ta.valuewhen(time == chart.left_visible_bar_time and not na(benchmark_index_close), 
+                                benchmark_index_close, 0)
+
+// Scale benchmark to match index: percentage change from left visible bar, scaled to index level
+benchmark_normalized = (not na(benchmark_at_visible_left) and not na(index_at_visible_left) and 
+                        benchmark_at_visible_left > 0) ? 
+                       (benchmark_index_close / benchmark_at_visible_left) * index_at_visible_left : na
+
+// Detect composition changes (new symbol joining)
+prevSymbolCount = nz(symbolCount[1], 0)
+compositionChanged = symbolCount != prevSymbolCount and prevSymbolCount > 0
+
+// Plot the index value with the determined line color and options
+plot(indexValue, title="Index Value", linewidth=3, color=indexColor)
+
+// Plot composition change markers
+plotshape(showCompositionChange and compositionChanged, title="Composition Change", 
+          style=shape.diamond, location=location.bottom, 
+          color=color.yellow, size=size.small, 
+          text="", textcolor=color.yellow)
+
+// Show benchmark_index if selected (normalized to index scale)
+plot(is_benchmark? is_plotnormalized ? benchmark_normalized : benchmark_index_close : na, "Benchmark Index", 
+                color=benchmarkColor, linewidth=3)
+
+// Show symbol count in data window
+plot(symbolCount, title="Active Symbols", display=display.data_window)
+plot(totalAvailWeight * 100, title="Available Weight %", display=display.data_window)
+
+// Show price table
+if (showPriceTable)
+    var tableId = table.new(position.bottom_left, 3, 12, border_width=1, frame_color=color.gray, frame_width=1)
+    if (bar_index == 0)
+        table.cell(tableId, 0, 0, text="Symbol", text_color=color.white, bgcolor=color.blue)
+        table.cell(tableId, 1, 0, text="Price", text_color=color.white, bgcolor=color.blue)
+        table.cell(tableId, 2, 0, text="Status", text_color=color.white, bgcolor=color.blue)
+    
+    if symbol_1
+        table.cell(tableId, 0, 1, text=ticker_1, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 1, text=str.tostring(symcalc01), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 1, text=na(symcalc01) ? "No Data" : "Active", text_color=na(symcalc01) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_2
+        table.cell(tableId, 0, 2, text=ticker_2, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 2, text=str.tostring(symcalc02), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 2, text=na(symcalc02) ? "No Data" : "Active", text_color=na(symcalc02) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_3
+        table.cell(tableId, 0, 3, text=ticker_3, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 3, text=str.tostring(symcalc03), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 3, text=na(symcalc03) ? "No Data" : "Active", text_color=na(symcalc03) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_4
+        table.cell(tableId, 0, 4, text=ticker_4, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 4, text=str.tostring(symcalc04), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 4, text=na(symcalc04) ? "No Data" : "Active", text_color=na(symcalc04) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_5
+        table.cell(tableId, 0, 5, text=ticker_5, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 5, text=str.tostring(symcalc05), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 5, text=na(symcalc05) ? "No Data" : "Active", text_color=na(symcalc05) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_6
+        table.cell(tableId, 0, 6, text=ticker_6, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 6, text=str.tostring(symcalc06), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 6, text=na(symcalc06) ? "No Data" : "Active", text_color=na(symcalc06) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_7
+        table.cell(tableId, 0, 7, text=ticker_7, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 7, text=str.tostring(symcalc07), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 7, text=na(symcalc07) ? "No Data" : "Active", text_color=na(symcalc07) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_8
+        table.cell(tableId, 0, 8, text=ticker_8, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 8, text=str.tostring(symcalc08), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 8, text=na(symcalc08) ? "No Data" : "Active", text_color=na(symcalc08) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_9
+        table.cell(tableId, 0, 9, text=ticker_9, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 9, text=str.tostring(symcalc09), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 9, text=na(symcalc09) ? "No Data" : "Active", text_color=na(symcalc09) ? color.red : color.green, bgcolor=color.black)
+
+    if symbol_10
+        table.cell(tableId, 0, 10, text=ticker_10, text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 1, 10, text=str.tostring(symcalc10), text_color=color.white, bgcolor=color.black)
+        table.cell(tableId, 2, 10, text=na(symcalc10) ? "No Data" : "Active", text_color=na(symcalc10) ? color.red : color.green, bgcolor=color.black)
+    
+    // Summary row
+    weight_summary_lbl = use_equiweight ? "% equiweighted" : "% weight"
+    table.cell(tableId, 0, 11, text="Total", text_color=color.white, bgcolor=color.gray)
+    table.cell(tableId, 1, 11, text=str.tostring(symbolCount) + " symbols", text_color=color.white, bgcolor=color.gray)
+    table.cell(tableId, 2, 11, text=str.tostring(totalAvailWeight * 100, "#.0") + weight_summary_lbl, text_color=color.white, bgcolor=color.gray)

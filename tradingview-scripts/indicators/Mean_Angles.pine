@@ -1,0 +1,74 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=6
+indicator('Mean Angles', shorttitle='Meangles')
+
+//Input
+base = input.int(title='Range', minval=1, defval=5)
+mean = input.string(title='Mean Type', defval='EMA', options=['EMA', 'SMA'])
+len0 = input.int(5, minval=1, title='Leading Trend')
+len1 = input.int(20, minval=1, title='EMA 1')
+len2 = input.int(50, minval=1, title='EMA 2')
+len3 = input.int(100, minval=1, title='EMA 3')
+len4 = input.int(200, minval=1, title='EMA 4')
+scale = input.int(1, minval = 1, title="Scale")
+showLeadingTrend = input(defval=true, title='Leading Trend Angle')
+showLeadingTrendOnly = input(defval=false, title='Only Leading Trend Angle')
+showRadianLevels = input(defval=false, title='Angle Levels')
+//Functions
+calculateStrengthOfMeanAngle(ma) =>
+    var int score = na
+    if ta.crossunder(ma, 0.0) or ma < 0.0 and ma[1] < 0.0
+        score := -1
+        score
+    if ta.crossover(ma, 0.0) or ma > 0.0 and ma[1] >= 0.0
+        score := 1
+        score
+    score
+
+//Const
+Pi = 3.14159
+PiBy2 = Pi / 2
+
+//Set up
+var int trendStrength = 0
+
+my_close =  close * scale
+
+//Calcs
+isEma = mean == 'EMA'
+ma0 = isEma ? nz(ta.ema(my_close, len0)) : nz(ta.sma(my_close, len0))
+ma1 = isEma ? nz(ta.ema(my_close, len1)) : nz(ta.sma(my_close, len1))
+ma2 = isEma ? nz(ta.ema(my_close, len2)) : nz(ta.sma(my_close, len2))
+ma3 = isEma ? nz(ta.ema(my_close, len3)) : nz(ta.sma(my_close, len3))
+ma4 = isEma ? nz(ta.ema(my_close, len4)) : nz(ta.sma(my_close, len4))
+
+y0 = ma0 - ma0[base]
+y1 = ma1 - ma1[base]
+y2 = ma2 - ma2[base]
+y3 = ma3 - ma3[base]
+y4 = ma4 - ma4[base]
+
+angle0 = math.atan(y0 / base)  // radians
+angle1 = math.atan(y1 / base)  // radians
+angle2 = math.atan(y2 / base)  // radians
+angle3 = math.atan(y3 / base)  // radians
+angle4 = math.atan(y4 / base)  // radians
+log.info("y0: {0}, angle0: {1}", y0, angle0)
+
+priceAngle = math.atan((close - close[base])/base)
+
+trendStrength := calculateStrengthOfMeanAngle(angle0) + calculateStrengthOfMeanAngle(angle1) + calculateStrengthOfMeanAngle(angle2) + calculateStrengthOfMeanAngle(angle3) + calculateStrengthOfMeanAngle(angle4)
+
+//Plots
+hline(PiBy2, color=showRadianLevels ? color.green : na, linestyle=hline.style_dotted, linewidth=3, editable=false)
+hline(0, color=showRadianLevels ? color.gray : na, linestyle=hline.style_dotted, linewidth=3, editable=false)
+hline(-PiBy2, color=showRadianLevels ? color.red : na, linestyle=hline.style_dotted, linewidth=3, editable=false)
+//plot(priceAngle, title='Price Trend', color=color.new(color.black, 33), linewidth=2)
+plot(showLeadingTrend ? angle0 : na, title='Leading Trend', color=color.new(color.navy, 33), linewidth=2)
+plot(not showLeadingTrendOnly ? angle1 : na, title='Strength 1', color=color.new(color.fuchsia, 35), linewidth=2)
+plot(not showLeadingTrendOnly ? angle2 : na, title='Strength 2', color=color.new(color.orange, 35), linewidth=2)
+plot(not showLeadingTrendOnly ? angle3 : na, title='Strength 3', color=color.new(color.green, 35), linewidth=2)
+plot(not showLeadingTrendOnly ? angle4 : na, title='Strength 4', color=color.new(color.red, 35), linewidth=2)
+//plot(trendStrength)

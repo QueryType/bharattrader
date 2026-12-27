@@ -1,0 +1,83 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=5
+indicator("Benchmark, Sector Performance", shorttitle = "Benchmark & Sector - Performance")
+
+//Input
+source = input.source(title="Source",  defval=close)
+benchmrkId = input.symbol("NSE:NIFTY", title="Market Benchmark")
+sectorId =  input.symbol("NSE:CNXIT", title="Sector Benchmark", inline="Sector")
+sectorTxt = input.string("", title = "Description", inline = "Sector")
+showNormalized = input.bool(false, title = "Market Benchamark Normalized")
+showPerfTable = input.bool(false, "Show Perf Table")
+show1YrPerfTable = input.bool(false, "Show 1Yr Perf Table")
+//Input Reference Date
+referenceTime = input.time(defval = timestamp("16 Feb 2023 00:00:00 +0000"), confirm = true, title = "Reference Date")
+
+//Function
+i_posColor = input(color.rgb(38, 166, 154), title="Positive Color")
+i_negColor = input(color.rgb(240, 83, 80), title="Negative Color")
+
+isRefDayBar(testTime) =>
+    time[1] < testTime and time >= testTime
+
+//Set up
+var table perfTable = table.new(position.top_right, 3, 2, border_width = 3)
+var table oneYrPerfTable = table.new(position.bottom_left, 3, 2, border_width = 3)
+LIGHTTRANSP = 90
+AVGTRANSP   = 80
+HEAVYTRANSP = 70
+ONE_YEAR = 248
+
+f_fillCell(_table, _column, _row, _value, _timeframe) =>
+    _c_color = _value >= 0 ? i_posColor : i_negColor
+    _transp = math.abs(_value) > 10 ? HEAVYTRANSP :math.abs(_value) > 5 ? AVGTRANSP : LIGHTTRANSP
+    _cellText = str.tostring(_value, "#.##") + "%\n" + _timeframe
+    table.cell(_table, _column, _row, _cellText, bgcolor = color.new(_c_color, _transp), text_color = _c_color, width = 6)
+
+benchmrk_ref = 1.0
+sector_ref = 1.0
+symbol_ref = 1.0
+benchmrk = request.security(benchmrkId, timeframe.period, source)
+sector = request.security(sectorId, timeframe.period, source)
+symbol =  request.security(syminfo.tickerid, timeframe.period, source)
+
+//Calc
+benchmrk_ref := isRefDayBar(referenceTime) ? benchmrk : benchmrk_ref[1]
+sector_ref :=  isRefDayBar(referenceTime) ? sector : sector_ref[1]
+symbol_ref := isRefDayBar(referenceTime) ? symbol : symbol_ref[1]
+//Performance
+benchmrk_p = (benchmrk - benchmrk_ref)/benchmrk_ref*100
+sector_p = (sector - sector_ref)/sector_ref*100
+symbol_p = (symbol - symbol_ref)/symbol_ref*100
+//1Yr Performances
+benchmrk_1Yr_p = (benchmrk - benchmrk[ONE_YEAR])/benchmrk[ONE_YEAR]*100
+sector_1Yr_p = (sector - sector[ONE_YEAR])/sector[ONE_YEAR]*100
+symbol_1Yr_p = (symbol - symbol[ONE_YEAR])/symbol[ONE_YEAR]*100
+
+sector_p_n = sector_p - benchmrk_p
+symbol_p_n = symbol_p - benchmrk_p
+
+sector_crossover_benchmark = ta.crossover(sector_p, benchmrk_p)
+symbol_crossover_sector = ta.crossover(symbol_p, sector_p)
+
+
+//Plot
+plot(not showNormalized ? symbol_p : na, linewidth = 2, color=color.blue, title="Ticker")
+plot(not showNormalized ? sector_p : na, linewidth = 2, color = color.purple, title="Sector Benchmark")
+plot(not showNormalized ? benchmrk_p : na, linewidth = 2, color = color.orange, title="Market Benchmark")
+plot(showNormalized ? symbol_p_n : na, linewidth = 5, color = color.new(color.blue, 50), style = plot.style_columns, title="Ticker")
+plot(showNormalized ? sector_p_n : na, linewidth = 2, color = color.new(color.purple, 50), style = plot.style_columns, title="Market Benchmark")
+
+sector_text = str.length(sectorTxt) == 0 ? sectorId : sectorTxt
+
+if barstate.islast and showPerfTable
+    f_fillCell(perfTable, 0, 0, benchmrk_p, benchmrkId)
+    f_fillCell(perfTable, 1, 0, sector_p, sector_text)
+    f_fillCell(perfTable, 2, 0, symbol_p, syminfo.tickerid)
+
+if barstate.islast and show1YrPerfTable
+    f_fillCell(oneYrPerfTable, 0, 0, benchmrk_1Yr_p, benchmrkId)
+    f_fillCell(oneYrPerfTable, 1, 0, sector_1Yr_p, sector_text)
+    f_fillCell(oneYrPerfTable, 2, 0, symbol_1Yr_p, syminfo.tickerid)

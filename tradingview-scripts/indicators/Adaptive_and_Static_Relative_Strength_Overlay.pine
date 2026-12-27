@@ -1,0 +1,36 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=4
+study("ARS SRS Overlay", shorttitle="ARSSRS ColorCodes", overlay=true)
+
+//Input
+source = input(title="Source", type=input.source, defval=close)
+comparativeTickerId = input("NSE:NIFTY", type=input.symbol, title="Comparative Symbol") 
+colorCandles = input(title="Color Candles", defval="Both", options=["ARS Only", "SRS Only", "Both"])
+arsLength = input(76, type=input.integer, minval=1, title="ARS Length")
+srsLength = input(123, type=input.integer, minval=1, title="SRS Length")
+showARSSRS = input(true, type=input.bool, title="Show ARS-SRS")
+
+//Set up
+var barColorCode = close > open ? color.teal : color.red
+justARS = colorCandles == "ARS Only"
+justSRS = colorCandles == "SRS Only"
+bothARSSRS = colorCandles == "Both"
+baseSymbol = security(syminfo.tickerid, timeframe.period, source) 
+comparativeSymbol = security(comparativeTickerId, timeframe.period, source) 
+aRS = ((baseSymbol/baseSymbol[arsLength])/(comparativeSymbol/comparativeSymbol[arsLength]) - 1)
+sRS = ((baseSymbol/baseSymbol[srsLength])/(comparativeSymbol/comparativeSymbol[srsLength]) - 1)
+
+
+//Plot
+barColorCode := bothARSSRS ? aRS > 0 and sRS > 0 ? color.blue : aRS <=0 and sRS <=0 ? color.maroon : color.orange : barColorCode
+barColorCode := justARS ? aRS > 0 ? color.blue : color.maroon : barColorCode
+barColorCode := justSRS ? sRS > 0 ? color.blue : color.maroon : barColorCode
+
+barcolor(barColorCode)
+refARSMarker = barstate.islast and (justARS or bothARSSRS) ? label.new(bar_index - arsLength, 0, text="ARS", color=color.fuchsia, style=label.style_arrowup, size=size.normal, textcolor=color.fuchsia, yloc=yloc.belowbar) : na
+refSRSMarker = barstate.islast and  (justSRS or bothARSSRS) ? label.new(bar_index - srsLength, 0, text="SRS", color=color.fuchsia, style=label.style_arrowup, size=size.normal, textcolor=color.fuchsia,yloc=yloc.belowbar) : na
+
+labelText = "ARS:" + tostring(aRS,"#0.00")+"\nSRS:" + tostring(sRS,"#0.00")
+aRSSRSLabel = barstate.islast and showARSSRS ? label.new(bar_index, close, text=labelText, color=color.fuchsia, size=size.normal, textcolor=color.white, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na

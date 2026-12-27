@@ -1,0 +1,34 @@
+// This Pine Script™ code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=5
+indicator("Unbounded RSI", overlay=false)
+
+// Input for the period to calculate EMA of gains and losses
+period = input.int(14, title="Period")
+
+// Calculate price changes
+priceChange = close - close[1]
+
+// Identify gains and losses
+gain = math.max(priceChange, 0)
+loss = -math.min(priceChange, 0)
+
+// Calculate EMA of gains and losses
+avgGain = ta.ema(gain, period)
+avgLoss = ta.ema(loss, period)
+// Calculate sma of the gains and the diff
+diff = ta.sma(avgGain, period/2) - ta.sma(avgLoss, period/2)
+
+//color
+trend = diff > 0
+trend_color = trend == 1 ? color.new(color.green, 30) : color.new(color.red, 30)
+// Compute the Unbounded RSI as the ratio of AvgGain to AvgLoss
+unboundedRSI = avgGain / avgLoss
+
+
+//Plots
+//Plot RSI diff of the unbounded but bounded Gains by EMA :-)
+plot(diff, title="diff of gains", color=trend_color, style = plot.style_line, linewidth = 2)
+plot(ta.sma(diff, 9),title="signal", color=color.blue, linewidth = 2 )
+hline(0, color = color.gray)

@@ -1,0 +1,35 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=4
+study("Quad Relative Strength", shorttitle="Quad RS")
+
+//Input
+source = input(title="Source", type=input.source, defval=close)
+comparativeTickerId = input("NSE:NIFTY", type=input.symbol, title="Comparative Symbol") 
+
+showRS1 =input(defval=true, type=input.bool, title="Show Near RS1")
+rs1Length = input(115, type=input.integer, minval=1, title="RS1 Period")
+showRS2 =input(defval=true, type=input.bool, title="Show Near RS2")
+rs2Length = input(248, type=input.integer, minval=1, title="RS2 Period")
+showRS3 =input(defval=true, type=input.bool, title="Show Near RS3")
+rs3Length = input(502, type=input.integer, minval=1, title="RS3 Period")
+showRS4 =input(defval=true, type=input.bool, title="Show Near RS4")
+rs4Length = input(858, type=input.integer, minval=1, title="RS4 Period")
+showZeroLine = input(defval=true, type=input.bool, title="Show Zero Line")
+
+//Set up
+baseSymbol = security(syminfo.tickerid, timeframe.period, source) 
+comparativeSymbol = security(comparativeTickerId, timeframe.period, source) 
+
+//Plot
+plot(showZeroLine ? 0 : na, title="Zero Line", linewidth=2, color=color.red)
+rs1 = ((baseSymbol/baseSymbol[rs1Length])/(comparativeSymbol/comparativeSymbol[rs1Length]) - 1)
+rs2 = ((baseSymbol/baseSymbol[rs2Length])/(comparativeSymbol/comparativeSymbol[rs2Length]) - 1)
+rs3 = ((baseSymbol/baseSymbol[rs3Length])/(comparativeSymbol/comparativeSymbol[rs3Length]) - 1)
+rs4 = ((baseSymbol/baseSymbol[rs4Length])/(comparativeSymbol/comparativeSymbol[rs4Length]) - 1)
+
+plot(showRS1 ? rs1 : na, title="RS1", color=color.yellow)
+plot(showRS2 ? rs2 : na, title="RS2", color=color.green)
+plot(showRS3 ? rs3 : na, title="RS3", color=color.blue)
+plot(showRS4 ? rs4 : na, title="RS4", color=color.red)

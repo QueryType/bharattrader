@@ -1,0 +1,110 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=6
+indicator(title='EMA Reversion & Expansion', shorttitle='Reversion Expansion')
+useOtherSymbol = input.bool(defval=false, title='Use this', inline="othersymbol")
+otherTicker = input.symbol('NSE:NIFTY', title='Symbol', inline="othersymbol")
+src = input(title='Source', defval=close)
+offset = input.int(0, title='Envolope Offset', minval=0, maxval=0, tooltip='Envolope offset')
+len1 = input.int(20, minval=20, maxval=20, title='EMA 1')
+len2 = input.int(50, minval=50, maxval=50, title='EMA 2')
+len3 = input.int(100, minval=100, maxval=100, title='EMA 3')
+len4 = input.int(200, minval=200, maxval=200, title='EMA 4')
+showTableForTrendDirection = input(defval=true, title='Show Multi Time Trend')
+showPriceDelta = input.bool(defval = true, title='Show Price Delta')
+showTrendLength = input.bool(defval = false, title = "PlotTrend Length", tooltip = "This may distrot main plot!")
+
+//Consts
+Pi = 3.14159
+PiBy2 = Pi / 2
+
+//Functions
+angleColor(angle) =>
+    factor = 100 - math.abs(angle) / PiBy2 * 100
+    iff_1 = angle < 0.0 ? color.new(color.maroon, factor) : color.gray
+    col = angle > 0.0 ? color.new(color.green, factor) : iff_1
+    col
+
+//Set up
+//Table Def
+var table dataDisplay = table.new(position.bottom_right, 4, 1, frame_width=1, frame_color=color.new(color.orange, 80))
+var int trendLength = 0
+
+//Just in case, lengths are not aligned
+isInputCorrect = len1 <= len2 and len2 <= len3 and len3 <= len4
+l1 = len1
+l2 = len2
+l3 = len3
+l4 = len4
+
+//Check for other symbol
+src1 = useOtherSymbol ? request.security(otherTicker, '', src,  barmerge.gaps_on) : src
+ema1 = useOtherSymbol ? request.security(otherTicker, '', ta.ema(src1, l1),  barmerge.gaps_on) : nz(ta.ema(src, l1))
+ema2 = useOtherSymbol ? request.security(otherTicker, '', ta.ema(src1, l2),  barmerge.gaps_on) : nz(ta.ema(src, l2))
+ema3 = useOtherSymbol ? request.security(otherTicker, '', ta.ema(src1, l3),  barmerge.gaps_on) : nz(ta.ema(src, l3))
+ema4 = useOtherSymbol ? request.security(otherTicker, '', ta.ema(src1, l4),  barmerge.gaps_on) : nz(ta.ema(src, l4))
+
+min4 = math.min(ema1, ema2, ema3, ema4)
+min3 = math.min(ema1, ema2, ema3)
+min2 = math.min(ema1, ema2)
+
+highestEMA = math.max(ema1, ema2, ema3, ema4)
+iff_1 = min3 == 0 ? min2 : min3
+lowestEMA = min4 == 0 ? iff_1 : min4
+
+emaDeltaCalc = ta.ema((src1 - lowestEMA) / lowestEMA, 7)
+priceDelta = lowestEMA != -0 ? emaDeltaCalc : 0
+delta = lowestEMA != 0 ? (highestEMA - lowestEMA) / lowestEMA : 0
+emaDelta = ta.ema(delta, 7)
+
+//Slope calcs
+y1 = ema1 - ema1[5]
+y2 = ema2 - ema2[5]
+y3 = ema3 - ema3[5]
+y4 = ema4 - ema4[5]
+angle1 = math.atan(y1 / 5)  // radians
+angle2 = math.atan(y2 / 5)  // radians
+angle3 = math.atan(y3 / 5)  // radians
+angle4 = math.atan(y4 / 5)  // radians
+
+
+//Reversion Expansion Colors
+iff_2 = src1 < lowestEMA ? color.red : color.blue
+plotColor = src1 > highestEMA ? color.lime : iff_2
+crossover_1 = ta.crossover(delta, emaDelta)  // 1 - Up, -1 - Down, 0 - Flat
+crossunder_1 = ta.crossunder(delta, emaDelta)
+iff_3 = crossunder_1 ? -1 : 0
+markSignFlag = crossover_1 ? 1 : iff_3
+iff_4 = markSignFlag == -1 ? color.maroon : na
+markColor = markSignFlag == 1 ? color.green : iff_4
+//Angle Color
+angle1Color = angleColor(angle1)
+angle2Color = angleColor(angle2)
+angle3Color = angleColor(angle3)
+angle4Color = angleColor(angle4)
+emaDeltaColor = useOtherSymbol ? color.new(color.orange, 0) : color.new(color.blue, 0)
+
+//Trend lengths
+trendLength := plotColor != plotColor[1] ? 0 : trendLength[1] + 1
+
+//Plot
+//plot(ema4)
+plot(isInputCorrect ? delta : na, title='Delta', color=plotColor, linewidth=2, style=plot.style_histogram)
+plot(isInputCorrect ? emaDelta : na, color=emaDeltaColor, offset=-offset, title = "EMA Delta")
+plot(isInputCorrect and showPriceDelta ? priceDelta : na, color=plotColor, offset=-offset, title = "Price Delta")
+lbl_char = markSignFlag == 1 or markSignFlag == -1 ? label.new(bar_index, emaDelta + 0.03, style=label.style_circle, size=size.auto, color=markColor) : na
+plot(showTrendLength ? trendLength : na, title = "TrendLength")
+
+//Table
+if barstate.islast and showTableForTrendDirection
+    table.cell(dataDisplay, 0, 0, bgcolor=angle1Color)
+    table.cell(dataDisplay, 1, 0, bgcolor=angle2Color)
+    table.cell(dataDisplay, 2, 0, bgcolor=angle3Color)
+    table.cell(dataDisplay, 3, 0, bgcolor=angle4Color)
+
+//alert condition
+alertcondition(crossover_1 and src1 > highestEMA, "Green Dot", "Green Dot")
+alertcondition(crossunder_1 and src1 < lowestEMA, "Red Dot", "Red Dot")
+alertcondition(src1 > highestEMA, "Bullish", "Bullish")
+alertcondition(src1 < lowestEMA, "Bearish", "Bearish")

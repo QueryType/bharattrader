@@ -1,0 +1,33 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=4
+study("Relative chart analysis using arithmetic operators", shorttitle="Spread Chart")
+//Input1
+operator = input(title="Operator", defval="/", options=["/", "+", "-", "*", "1/N"])
+comparativeTickerId = input("NSE:NIFTY", type=input.symbol, title="Comparative Symbol") 
+chartType = input(title="Chart Type", defval="Line", options=["Line", "Candle"])
+showMA = input(defval=true, type=input.bool, title="Show Close Moving Average")
+lengthMA = input(50, type=input.integer, minval=1, title="Close Moving Average Period")
+
+//Set up
+cs_o = security(comparativeTickerId, timeframe.period, open) 
+cs_h = security(comparativeTickerId, timeframe.period, high) 
+cs_l = security(comparativeTickerId, timeframe.period, low) 
+cs_c = security(comparativeTickerId, timeframe.period, close) 
+
+bs_o = security(syminfo.tickerid, timeframe.period, open) 
+bs_h = security(syminfo.tickerid, timeframe.period, high) 
+bs_l = security(syminfo.tickerid, timeframe.period, low) 
+bs_c = security(syminfo.tickerid, timeframe.period, close) 
+
+op_open = (operator == "/" ? bs_o/cs_o : operator == "+" ? bs_o + cs_o : operator == "-" ? bs_o - cs_o : operator == "*" ? bs_o * cs_o : operator == "1/N" ? 1/bs_o : na)
+op_high = (operator == "/" ? bs_h/cs_h : operator == "+" ? bs_h + cs_h : operator == "-" ? bs_h - cs_h : operator == "*" ? bs_h * cs_h : operator == "1/N" ? 1/bs_h : na)
+op_low = (operator == "/" ? bs_l/cs_l : operator == "+" ? bs_l + cs_l : operator == "-" ? bs_l - cs_l : operator == "*" ? bs_l * cs_l : operator == "1/N" ? 1/bs_l : na)
+op_close = (operator == "/" ? bs_c/cs_c : operator == "+" ? bs_c + cs_c : operator == "-" ? bs_c - cs_c : operator == "*" ? bs_c * cs_c : operator == "1/N" ? 1/bs_c : na)
+
+
+//Plot
+plotcandle(chartType == "Candle" ? op_open : na, op_high, op_low, op_close, color = op_close > op_open ? color.green : color.red)
+plot(chartType == "Line" ? op_close : na, color=color.yellow, linewidth=2)
+plot(showMA ? sma(op_close, lengthMA) : na, color=color.white)

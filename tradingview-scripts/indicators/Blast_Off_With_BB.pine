@@ -1,0 +1,32 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=4
+study("Blast Off With BB", shorttitle="Blast Off", overlay=true)
+//Input
+thresh = input(defval=20.0, type=input.float, title="Blast Off Threshold %")
+strengthLength = input(defval=3, type=input.integer, title="Blast Strength Length")
+markBlastCandle = input(defval=true, type=input.bool, title="Color Blast Candles")
+showBB = input(defval=false, type=input.bool, title="Show Bollinger Bands")
+bbLength = input(defval=20, type=input.integer, title="Bollinger Length")
+bbstdf = input(defval=2, type=input.float, title="BB Std. Dev Factor")
+
+//Functions
+blastOffValueSmoothened(offset, thresh) =>
+    (abs(open[offset] - close[offset])) / (high[offset] - low[offset]) * 100
+
+
+//Setup
+blastOff = blastOffValueSmoothened(0, thresh)
+[middle, upper, lower] = bb(close, bbLength, bbstdf)
+isStrength = rising(close, strengthLength)
+
+//Plot
+mybarcolor = iff(blastOff <= thresh, iff(isStrength, color.lime, color.olive), na)
+plotshape(blastOff <= thresh, title="BlastOff Candle", style=shape.arrowup, location=location.belowbar, size=size.small, text="Blast", textcolor=mybarcolor, color=mybarcolor)
+barcolor(markBlastCandle ? mybarcolor : na, title="BlastOff Color")
+upBB = plot(showBB ? upper : na, title="Upper Band", color=color.green, linewidth=1)
+midBB = plot(showBB ? middle : na, title="Middle Band", color=color.yellow, linewidth=1)
+lowBB = plot(showBB ? lower : na, title="Low Band", color=color.aqua, linewidth=1)
+fill(upBB, midBB, color=color.green, transp=90, title="Fill Up Band")
+fill(lowBB, midBB, color=color.aqua, transp=90, title="Fill Low Band")

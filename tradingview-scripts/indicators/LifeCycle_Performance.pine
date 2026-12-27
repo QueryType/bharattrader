@@ -1,0 +1,104 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=6
+indicator("LifeCycle Performance")
+//Input
+otherTicker = input.symbol('NSE:NIFTY', title='Comparator', inline="othersymbol")
+src = input(title='Source', defval=close)
+//Colors
+maxBullishCol = input.color(defval = color.lime, title = "Maximum Bullish", group = "Colors", inline="Bullish")
+bullishCol = input.color(defval = color.teal, title = "Bullish", group = "Colors", inline="Bullish")
+maxBearishCol = input.color(defval = color.red, title = "Maximum Bearish", group = "Colors", inline="Bearish")
+bearishCol = input.color(defval = color.maroon, title = "Bearish", group = "Colors", inline="Bearish")
+noDecisionCol = input.color(defval = color.white, title = "No Decision", group = "Colors", inline="Neutral")
+
+//Consts
+G = 'GREEN'
+R = 'RED'
+B = 'BLUE'
+l1 = 20
+l2 = 50
+l3 = 100
+l4 = 200
+
+//Functions
+checkColor(bs, ss) =>
+    myColor = color.new(color.white, 100)
+    if bs == G
+        if ss == G
+            myColor := maxBullishCol
+        if ss == B
+            myColor := bearishCol
+        if ss == R
+            myColor := maxBearishCol
+    if bs == B
+        if ss == G
+            myColor := maxBullishCol
+        if ss == R
+            myColor := bearishCol
+    if bs == R
+        if ss == G
+            myColor := maxBullishCol
+        if ss == B
+            myColor := bullishCol
+        if ss == R
+            myColor := maxBearishCol
+    myColor
+
+
+
+
+//Check for other symbol
+src1 = request.security(otherTicker, '', src,  barmerge.gaps_on)
+
+//Set ups
+//Symbol
+ema1 = nz(ta.ema(src, l1))
+ema2 = nz(ta.ema(src, l2))
+ema3 = nz(ta.ema(src, l3))
+ema4 = nz(ta.ema(src, l4))
+min4 = math.min(ema1, ema2, ema3, ema4)
+min3 = math.min(ema1, ema2, ema3)
+min2 = math.min(ema1, ema2)
+highestEMA = math.max(ema1, ema2, ema3, ema4)
+iff_1 = min3 == 0 ? min2 : min3
+lowestEMA = min4 == 0 ? iff_1 : min4
+delta = lowestEMA != 0 ? (highestEMA - lowestEMA) / lowestEMA : 0
+iff_2 = src < lowestEMA ? R : B
+symbolStrength = src > highestEMA ? G : iff_2
+
+//Benchmark
+ema1b = nz(ta.ema(src1, l1))
+ema2b = nz(ta.ema(src1, l2))
+ema3b = nz(ta.ema(src1, l3))
+ema4b = nz(ta.ema(src1, l4))
+min4b = math.min(ema1b, ema2b, ema3b, ema4b)
+min3b= math.min(ema1b, ema2b, ema3b)
+min2b = math.min(ema1b, ema2b)
+highestEMAb = math.max(ema1b, ema2b, ema3b, ema4b)
+iff_1b = min3b == 0 ? min2b : min3b
+lowestEMAb = min4b == 0 ? iff_1b : min4b
+deltab = lowestEMAb != 0 ? (highestEMAb - lowestEMAb) / lowestEMAb : 0
+iff_2b = src1 < lowestEMAb ? R : B
+benchmarkStrength = src1 > highestEMAb ? G : iff_2b
+
+//Main Logic
+diffDelta = delta / deltab - 1
+relativeStrength = checkColor(benchmarkStrength, symbolStrength)
+previous_rs = relativeStrength[1]
+current_rs = relativeStrength
+
+//ADX
+[dmip, dmin, adx] = ta.dmi(14, 14)
+bullishTrendStart = ta.rising(dmip, 2) and ta.rising(adx, 2) and adx > dmip and adx > dmin 
+bearishTrendStart = ta.falling(dmip, 3) and ta.falling(adx, 3)
+trendStartColor = bullishTrendStart ? color.new(maxBullishCol, 10) : bearishTrendStart ? color.new(maxBearishCol, 10) : na
+
+//Plot
+plot(0, linewidth=20, color=color.new(relativeStrength, 40))
+
+//alarm conditions
+alertcondition(relativeStrength[1] != relativeStrength and 
+    (relativeStrength == maxBearishCol or relativeStrength == bullishCol), 
+    "Bullish Alert", "Bullish Alert")

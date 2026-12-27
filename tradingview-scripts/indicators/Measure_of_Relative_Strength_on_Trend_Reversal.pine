@@ -1,0 +1,162 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=5
+indicator('Relative Strength Measure', shorttitle='RS Strength')
+
+//Input
+comparativeTickerId = input.symbol('NSE:NIFTY', title='Comparative Symbol')
+chartType = input.string(title='Chart Type', defval='Line', options=['Line', 'Candle'])
+benchmarkEMALength = input.int(title='Lookback for benchmark trend', defval=10, minval=1)
+showRSMeasure = input(title='Display RS Strength%', defval=true)
+showOnlyLastMeasure = input(title='Only Last', defval=true)
+//showMAs = input(title='Plot EMA Bunch', defval=false)
+showBenchmark = input.bool(title='', defval=false, group='Plot Benchmark', inline='Plot Benchmark')
+benchmarkMultiplier = input.int(title='Benchmark Multiplier', defval=100000, group='Plot Benchmark', minval=1, inline='Plot Benchmark')
+showTable = input.bool(title='Show Table', defval=true)
+
+//Constants
+ThreeDegreesAsRadians = 0.0523599
+//UP/DN
+UP = 'R'
+DN = 'F'
+//Color Constants
+BULLISH_COLOR = color.new(color.teal, 70)
+BEARISH_COLOR = color.new(color.red, 70)
+
+//Functions
+isRising(_current, _start) =>
+    _current > _start
+
+getbgColor(type) =>
+    type ? BULLISH_COLOR : BEARISH_COLOR
+
+getCellText(type) =>
+    type ? UP : DN
+
+//Set up
+startDayRSClose = 0.0  //CRS at the begining of trend
+benchmarkTrendStartClose = 0.0  //benchmark close
+symbolTrendStartClose = 0.0  //symbol close
+
+//Table
+var table dataDisplay = table.new(position.top_right, 4, 3, frame_width=0, frame_color=color.new(color.teal, 100), border_width=1, border_color=color.new(color.teal, 100))
+tbl_text_color = color.new(color.blue, 10)
+
+//Calculations
+cs_o = request.security(comparativeTickerId, '', open)
+cs_h = request.security(comparativeTickerId, '', high)
+cs_l = request.security(comparativeTickerId, '', low)
+cs_c = request.security(comparativeTickerId, '', close)
+
+//Current CRS
+bs_o = request.security(syminfo.tickerid, '', open)
+bs_h = request.security(syminfo.tickerid, '', high)
+bs_l = request.security(syminfo.tickerid, '', low)
+bs_c = request.security(syminfo.tickerid, '', close)
+
+//Multi TFs
+//Daily
+dailyPriceClose = request.security(syminfo.tickerid, 'D', close)  //5-Days trend
+dailyPriceClose5D = request.security(syminfo.tickerid, 'D', close[5])
+dailyPriceTrend = isRising(dailyPriceClose, dailyPriceClose5D)
+dailyBenchmarkClose = request.security(comparativeTickerId, 'D', close)
+dailyBenchmarkClose5D = request.security(comparativeTickerId, 'D', close[5])
+dailyBenchmarkTrend = isRising(dailyBenchmarkClose, dailyBenchmarkClose5D)
+dailyRSTrend = isRising(dailyPriceClose / dailyBenchmarkClose, dailyPriceClose5D / dailyBenchmarkClose5D)
+//Week
+weeklyPriceClose = request.security(syminfo.tickerid, 'W', close)
+weeklyPriceClose6W = request.security(syminfo.tickerid, 'W', close[6])  //6 weeks trend
+weeklyPriceTrend = isRising(weeklyPriceClose, weeklyPriceClose6W)
+weeklyBenchmarkClose = request.security(comparativeTickerId, 'W', close)
+weeklyBenchmarkClose6W = request.security(comparativeTickerId, 'W', close[6])
+weeklyBenchmarkTrend = isRising(weeklyBenchmarkClose, weeklyBenchmarkClose6W)
+weeklyRSTrend = isRising(weeklyPriceClose / weeklyBenchmarkClose, weeklyPriceClose6W / weeklyBenchmarkClose6W)
+//Month
+monthlyPriceClose = request.security(syminfo.tickerid, 'M', close)
+monthlyPriceClose3M = request.security(syminfo.tickerid, 'M', close[3])  //3-months
+monthlyPriceTrend = isRising(monthlyPriceClose, monthlyPriceClose3M)
+//plotchar(monthlyPriceClose3M,"monthlyPriceClose","")
+monthlyBenchmarkClose = request.security(comparativeTickerId, 'M', close)
+monthlyBenchmarkClose3M = request.security(comparativeTickerId, 'M', close[3])
+monthlyBenchmarkTrend = isRising(monthlyBenchmarkClose, monthlyBenchmarkClose3M)
+monthlyRSTrend = isRising(monthlyPriceClose / monthlyBenchmarkClose, monthlyPriceClose3M / monthlyBenchmarkClose3M)
+
+ratio_o = bs_o / cs_o
+ratio_h = bs_h / cs_h
+ratio_l = bs_l / cs_l
+ratio_c = bs_c / cs_c
+//RS Day
+rsPositiveDay = ratio_c > ratio_c[1]  //Symbol should gain more than Index from previous day
+
+//Index trend
+benchmarkEMA = ta.ema(cs_c, benchmarkEMALength)
+benchmarkTrendAngle = math.atan((benchmarkEMA - benchmarkEMA[3]) / 3)  //radians
+trendAngle = benchmarkTrendAngle > ThreeDegreesAsRadians
+indexUpTrend = trendAngle and trendAngle[1]  //2 bars consecutive - Follow Through
+
+//Trend calculations
+startDayRSClose := indexUpTrend != indexUpTrend[1] ? ratio_c : startDayRSClose[1]
+trendRatio = indexUpTrend != indexUpTrend[1] ? (ratio_c[1] - startDayRSClose[1]) / startDayRSClose[1] * 100 : (ratio_c - startDayRSClose) / startDayRSClose * 100
+benchmarkTrendStartClose := indexUpTrend != indexUpTrend[1] ? cs_c : benchmarkTrendStartClose[1]
+benchmarkTrendRatio = indexUpTrend != indexUpTrend[1] ? (cs_c[1] - benchmarkTrendStartClose[1]) / benchmarkTrendStartClose[1] * 100 : (cs_c - benchmarkTrendStartClose) / benchmarkTrendStartClose * 100
+symbolTrendStartClose := indexUpTrend != indexUpTrend[1] ? bs_c : symbolTrendStartClose[1]
+symbolTrendRatio = indexUpTrend != indexUpTrend[1] ? (bs_c[1] - symbolTrendStartClose[1]) / symbolTrendStartClose[1] * 100 : (bs_c - symbolTrendStartClose) / symbolTrendStartClose * 100
+
+//RS Pattern on mutli timeframes
+
+//Colors
+iff_1 = rsPositiveDay ? color.teal : color.red
+iff_2 = rsPositiveDay ? color.teal : color.red
+rsColor = not indexUpTrend ? iff_1 : iff_2
+indexTrendBgColor = indexUpTrend ? color.new(color.teal, 80) : color.new(color.gray, 80)
+//Labels
+rsCountLblTxt = 'Benchmark: ' + str.tostring(benchmarkTrendRatio, '#.##') + '%\nSymbol: ' + str.tostring(symbolTrendRatio, '#.##') + '%\nRS Strength: ' + str.tostring(trendRatio, '#.##') + '%'
+
+//Plot
+plotcandle(chartType == 'Candle' ? ratio_o : na, ratio_h, ratio_l, ratio_c, color=rsColor, bordercolor=indexTrendBgColor, title='RS Candles')
+plot(chartType == 'Line' ? ratio_c : na, linewidth=4, color=rsColor, title='RS Line')
+bgcolor(color=color.new(indexTrendBgColor, 90), title='Index Trend Color')
+lblColor = trendRatio < 0.0 ? color.new(color.red, 70) : color.new(color.green, 70)
+yAxisLoc = ratio_h
+xAxosLoc = barstate.islast ? bar_index : bar_index - 1
+//Benchmark
+plot(showBenchmark ? cs_c / benchmarkMultiplier : na, color=color.new(color.gray, 0), title='Benchmak')
+//Label
+showRSBox = showRSMeasure and ((showOnlyLastMeasure and barstate.islast) or (not showOnlyLastMeasure))
+rsMeasureLbl = showRSBox and (indexUpTrend != indexUpTrend[1] or barstate.islast) ? label.new(xAxosLoc, yAxisLoc, text=rsCountLblTxt, size=size.small, color=lblColor, textalign=text.align_left, textcolor=color.navy, style=label.style_label_left) : na
+
+
+//Table
+
+if barstate.islast and showTable
+    if timeframe.period == 'D'
+        table.cell(dataDisplay, 0, 0, 'B', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 0, getCellText(dailyBenchmarkTrend), text_color=tbl_text_color, bgcolor=getbgColor(dailyBenchmarkTrend))
+        table.cell(dataDisplay, 2, 0, getCellText(weeklyBenchmarkTrend), text_color=tbl_text_color, bgcolor=getbgColor(weeklyBenchmarkTrend))
+        table.cell(dataDisplay, 3, 0, getCellText(monthlyBenchmarkTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyBenchmarkTrend))
+        table.cell(dataDisplay, 0, 1, 'S', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 1, getCellText(dailyPriceTrend), text_color=tbl_text_color, bgcolor=getbgColor(dailyPriceTrend))
+        table.cell(dataDisplay, 2, 1, getCellText(weeklyPriceTrend), text_color=tbl_text_color, bgcolor=getbgColor(weeklyPriceTrend))
+        table.cell(dataDisplay, 3, 1, getCellText(monthlyPriceTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyPriceTrend))
+        table.cell(dataDisplay, 0, 2, 'RS', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 2, getCellText(dailyRSTrend), text_color=tbl_text_color, bgcolor=getbgColor(dailyRSTrend))
+        table.cell(dataDisplay, 2, 2, getCellText(weeklyRSTrend), text_color=tbl_text_color, bgcolor=getbgColor(weeklyRSTrend))
+        table.cell(dataDisplay, 3, 2, getCellText(monthlyRSTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyRSTrend))
+    if timeframe.period == 'W'
+        table.cell(dataDisplay, 0, 0, 'B', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 0, getCellText(weeklyBenchmarkTrend), text_color=tbl_text_color, bgcolor=getbgColor(weeklyBenchmarkTrend))
+        table.cell(dataDisplay, 2, 0, getCellText(monthlyBenchmarkTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyBenchmarkTrend))
+        table.cell(dataDisplay, 0, 1, 'S', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 1, getCellText(weeklyPriceTrend), text_color=tbl_text_color, bgcolor=getbgColor(weeklyPriceTrend))
+        table.cell(dataDisplay, 2, 1, getCellText(monthlyPriceTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyPriceTrend))
+        table.cell(dataDisplay, 0, 2, 'RS', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 2, getCellText(weeklyRSTrend), text_color=tbl_text_color, bgcolor=getbgColor(weeklyRSTrend))
+        table.cell(dataDisplay, 2, 2, getCellText(monthlyRSTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyRSTrend))
+    if timeframe.period == 'M'
+        table.cell(dataDisplay, 0, 0, 'B', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 0, getCellText(monthlyBenchmarkTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyBenchmarkTrend))
+        table.cell(dataDisplay, 0, 1, 'S', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 1, getCellText(monthlyPriceTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyPriceTrend))
+        table.cell(dataDisplay, 0, 2, 'RS', text_color=color.new(color.red, 25))
+        table.cell(dataDisplay, 1, 2, getCellText(monthlyRSTrend), text_color=tbl_text_color, bgcolor=getbgColor(monthlyRSTrend))

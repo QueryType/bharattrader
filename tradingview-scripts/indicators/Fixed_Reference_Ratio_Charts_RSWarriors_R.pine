@@ -1,0 +1,149 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=6
+indicator('Fixed Reference Ratio Charts (RSWarriors(R))', shorttitle='RSWarriors(R) ref. spread')
+//Input
+comparativeTickerId = input.symbol('NSE:NIFTY', title='Comparative Symbol', group='RS Parameters')
+chartType = input.string(title='Chart Type', defval='Line', options=['Line', 'Candle', 'Performance Trend'], group='RS Parameters')
+rsReferenceTime = input.time(defval=timestamp('10 May 2024 00:00:00 +0000'), title='Reference Date', group='RS Parameters')
+showRefLine = input.bool(defval=true, title='Show Reference Line', group='RS Parameters')
+
+showPctChangeLbl = input.bool(defval=true, title='Show Percentage Change', group='Display Choices')
+showDots = input.bool(defval=true, title='Show Bubbles on CRS Line', inline='Bubbles', group='Display Choices')
+showMADots = input.bool(defval=false, title='Show MA X\'over Bubbles', inline='Bubbles', group='Display Choices')
+blueDotLlength = input.int(5, minval=1, maxval=500, title='Lookback Rising CRS(Blue Bubble)', group='Display Choices')
+
+crsTrendLength = input.int(3, minval=1, title='CRS Trend Length', group='Additional Info')
+showMA = input.bool(defval=false, title='Show SMA of CRS', group='Additional Info')
+lengthMA = input.int(50, minval=1, title='Moving Average Length', group='Additional Info')
+
+color_up = input.color(color.new(color.teal, 40), 'CRS Up', inline='Colors', group='Label Box Colors')
+color_down = input.color(color.new(color.blue, 40), 'CRS Down', inline='Colors', group='Label Box Colors')
+color_text = input.color(color.new(color.white, 20), 'Info Text', inline='Colors', group='Label Box Colors')
+//Input End
+
+//Function
+isRefDayBar(testTime) =>
+    time[1] < testTime and time >= testTime
+
+//Set up
+var refTS = 0
+var isRefDayOutOfRange = false
+float maxCRS = 0.0
+float bs_ref_c = 0.0
+float cs_ref_c = 0.0
+color crsColor = color.fuchsia
+int crsTrendCount = 0
+
+
+cs_o = request.security(comparativeTickerId, timeframe.period, open)
+cs_h = request.security(comparativeTickerId, timeframe.period, high)
+cs_l = request.security(comparativeTickerId, timeframe.period, low)
+cs_c = request.security(comparativeTickerId, timeframe.period, close)
+
+bs_o = request.security(syminfo.tickerid, timeframe.period, open)
+bs_h = request.security(syminfo.tickerid, timeframe.period, high)
+bs_l = request.security(syminfo.tickerid, timeframe.period, low)
+bs_c = request.security(syminfo.tickerid, timeframe.period, close)
+
+//Current CRS
+ratio_o = bs_o / cs_o
+ratio_h = bs_h / cs_h
+ratio_l = bs_l / cs_l
+ratio_c = bs_c / cs_c
+
+//Bar ahead refDay
+isRefBar = isRefDayBar(rsReferenceTime)
+isBarAheadOfRef = time > rsReferenceTime
+isRefDayOutOfRange := bar_index == 0 and isBarAheadOfRef ? true : isRefDayOutOfRange[1]
+refTS := isRefBar ? timestamp(syminfo.timezone, year(time), month(time), dayofmonth(time), hour(time), minute(time)) : refTS[1]
+
+//Ref CRS
+bs_ref_c := isRefBar ? bs_c : bs_ref_c[1]
+cs_ref_c := isRefBar ? cs_c : cs_ref_c[1]
+
+//Delta CRS
+refCRS = bs_ref_c / cs_ref_c
+deltaCRS_close = (ratio_c - refCRS) / refCRS * 100
+//Price change from reference
+price_change_symbol = (bs_c - bs_ref_c) / bs_ref_c * 100
+price_change_benchmark = (cs_c - cs_ref_c) / cs_ref_c * 100
+eq_price = cs_c * bs_ref_c / cs_ref_c
+delta_eq_price = (eq_price - bs_c) / bs_c * 100
+
+//SMA
+smaPlot = ta.sma(ratio_c, lengthMA)
+
+//CRS trend will be based on rising sma of the crs
+crsTrendSlopeRising = ta.rising(smaPlot, crsTrendLength)
+crsTrendSlopeFalling = ta.falling(smaPlot, crsTrendLength)
+crsTrendCount := crsTrendSlopeRising == crsTrendSlopeFalling[1]   or crsTrendSlopeFalling == crsTrendSlopeRising[1] ? 0 : crsTrendCount[1] + 1
+
+
+//New High
+iff_1 = ratio_c > maxCRS[1] ? ratio_c : maxCRS[1]
+maxCRS := bar_index == 0 ? ratio_c : iff_1
+
+//Flip Color
+crsColor := isBarAheadOfRef ? color.purple : color.fuchsia
+labelColor = ratio_c > refCRS ? color_up : color_down
+//SMA cross Color
+crossover_1 = ta.crossover(ratio_c, smaPlot)
+crossunder_1 = ta.crossunder(ratio_c, smaPlot)
+iff_2 = crossunder_1 ? color.new(color.maroon, 50) : na
+smaCrossColor = crossover_1 ? color.new(color.green, 50) : iff_2
+toPlotSmaCrossColor = showMADots and (ta.crossover(ratio_c, smaPlot) or ta.crossunder(ratio_c, smaPlot))
+
+//Performance Trend
+trend = deltaCRS_close > deltaCRS_close[1]
+trendCRS = crsTrendSlopeRising  ? 'Up' : crsTrendSlopeFalling ? 'Dn' :  'Unk'
+
+//Raw Rank
+percentRank = 0  //percentrank(ratio_c, blueDotLlength)
+
+//Plot & Labels
+//Zero Line
+plot(showRefLine ? refCRS : na, linewidth=2, color=color.new(color.maroon, 0), title='Zero Line')
+
+//Candle or Line plot
+candleColor = ratio_c > ratio_o ? color.teal : color.red
+plotcandle(chartType == 'Candle' ? ratio_o : na, ratio_h, ratio_l, ratio_c, color=candleColor, wickcolor = candleColor, bordercolor = candleColor, title='FRRC Candles')
+plot(chartType == 'Line' ? ratio_c : na, linewidth=2, color=crsColor, title='FRRC Line Chart')
+//Cricle Indications
+orangeBubble = color.new(color.orange, 50)
+blueBubble = color.new(color.blue, 50)
+plot(showDots and chartType == 'Line' and ratio_c > maxCRS[1] ? ratio_c : na, style=plot.style_circles, linewidth=10, color=orangeBubble, title = "Orange Bubbles")
+plot(showDots and chartType == 'Line' and toPlotSmaCrossColor ? ratio_c : na, style=plot.style_circles, linewidth=10, color=smaCrossColor, title = "SMA Bubbles")
+blue_dot = ta.rising(ratio_c, blueDotLlength)
+plot(showDots and chartType == 'Line' and blue_dot ? ratio_c : na, style=plot.style_circles, linewidth=10, color=blueBubble, title = "Blue Bubbles")
+
+//Histogram plot
+plotNoPlot = not isRefDayOutOfRange and isBarAheadOfRef
+delta_crs_color = bs_c >= bs_c[1] and trend ? color.new(#239788, 0) : bs_c >= bs_c[1] and not trend ? color.new(#184D4B, 0) : bs_c < bs_c[1] and trend ? color.new(#E83B3F, 0) : color.new(#6C262B, 0)
+plot(chartType == 'Performance Trend' and plotNoPlot ? deltaCRS_close : na, color=delta_crs_color, style=plot.style_columns, title='Delta CRS%')
+
+//Label Texts
+labelYAxis = chartType == 'Performance Trend' ? deltaCRS_close : ratio_c
+crsTrendText = 'CRS Trend Length(' + str.tostring(crsTrendLength) + '): ' + trendCRS + ' (Streak): ' + str.tostring(crsTrendCount)
+refDateText = 'Reference:' + str.tostring(year(refTS)) + '-' + str.tostring(month(refTS), '#00') + '-' + str.tostring(dayofmonth(refTS), '#00') + ' ' + str.tostring(hour(refTS), '#00') + ':' + str.tostring(minute(refTS), '#00')
+labelText = isRefDayOutOfRange ? crsTrendText + '\nSelected reference date not in view range.\nTry higher TF or more recent reference date\n' : refDateText + '\nDelta CRS:' + str.tostring(deltaCRS_close, '#0.00') + '%\nDelta Price(symbol):' + str.tostring(price_change_symbol, '#0.00') + '%\nDelta Price(Benchmark): ' + str.tostring(price_change_benchmark, '#0.00')  + "%\n" + crsTrendText + '\n'
+labelToolTipText = 'CRS:' + str.tostring(ratio_c, '#0.00') + '\nEq Price:' + str.tostring(eq_price, '#0.00') + '\nDelta Eq Price:' + str.tostring(delta_eq_price, '#0.00') + '%\n' + 'Percent RS Rank: ' + str.tostring(percentRank, '#0')
+//Label
+changePercentageLabel = showPctChangeLbl and barstate.islast ? label.new(bar_index, labelYAxis, text=labelText, color=labelColor, textcolor=color_text, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na
+label.set_tooltip(changePercentageLabel, labelToolTipText)
+label.delete(changePercentageLabel[1])
+
+//Moving Average
+plot(showMA and not(chartType == 'Performance Trend') ? smaPlot : na, color=color.new(color.orange, 0), linewidth=2, title='SMA FRRC Line')
+//alertconditions
+alertcondition(blue_dot,"Rising CRS","Rising CRS")
+alertcondition(ratio_c > maxCRS[1], "Highest CRS", "Highest CRS")
+alertcondition(trendCRS == 'Up', "CRS Trend Up", "CRS Trend Up")
+alertcondition(ta.crossover(ratio_c, smaPlot) ,"CRS MeanXover", "CRS MeanXover")
+alertcondition(ta.crossunder(ratio_c, smaPlot) ,"CRS MeanXUnder", "CRS MeanXUnder")
+alertcondition(crsTrendSlopeRising, "Risng Slope of CRS", "Rising Slope of CRS")
+alertcondition(crsTrendSlopeFalling, "Falling Slope of CRS", "Falling Slope of CRS")
+alertcondition(crsTrendCount <= 5, "Trend Forming", "Trend Forming")
+alertcondition(crsTrendCount > 5 and crsTrendCount <= 12, "Trend Developing", "Trend Developing")
+alertcondition(crsTrendCount > 12, "Trend Established", "Trend Established")

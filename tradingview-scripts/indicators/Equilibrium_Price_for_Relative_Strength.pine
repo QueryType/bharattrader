@@ -1,0 +1,44 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=6
+indicator("Equilibrium Price for Relative Strength", shorttitle="RS Equi", overlay=true)
+
+//Input
+source = input.source(title="Source", defval=close)
+comparativeTickerId = input("NSE:NIFTY", title="Comparative Symbol", group="Adaptive") 
+//Input RS Reference Date
+arsDate = input.time(defval=timestamp('10 May 2024 00:00:00 +0000'), title='RS Reference Date', group="Adaptive")
+isARSDateOverride = input.bool(false, title='', group="Adaptive", inline="meqp")
+manualARSLength = input.int(123, minval=1, title='Manual Override Period', group="Adaptive", inline="meqp")
+
+
+//Function
+isRefDayBar(testTime) =>
+    time[1] < testTime and time >= testTime
+
+//Set up
+//Set up
+var isRefDayOutOfRange = false
+float bs_ref = 0.0
+float cs_ref = 0.0
+
+//Bar ahead refDay
+isRefBar = isRefDayBar(arsDate)
+isBarAheadOfRef = time > arsDate
+baseSymbol = request.security(syminfo.tickerid, timeframe.period, source)
+comparativeSymbol = request.security(comparativeTickerId, timeframe.period, source)
+
+//Ref CRS
+bs_ref := isRefBar ? baseSymbol : bs_ref[1]
+cs_ref := isRefBar ? comparativeSymbol : cs_ref[1]
+
+//Plot
+equilibriumPrice = (comparativeSymbol * bs_ref)/cs_ref
+manualARS = (comparativeSymbol * baseSymbol[manualARSLength]) / comparativeSymbol[manualARSLength]
+
+//Labels
+latestEqPrice = label.new(bar_index, equilibriumPrice, text=str.tostring(equilibriumPrice,"#0.00"), color=color.blue, yloc=yloc.price, style = label.style_label_up)
+label.delete(latestEqPrice[1])
+plot(not isARSDateOverride ? equilibriumPrice : na, title="Equilibrium Price", color= color.blue, linewidth = 3)
+plot(isARSDateOverride ? manualARS : na, title='Manual ARS RS', linewidth=3, color=color.orange)

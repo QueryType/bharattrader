@@ -1,0 +1,138 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// © bharatTrader
+
+//@version=5
+//Multi EMA
+indicator(title='Multi EMA', shorttitle='Multi EMA', overlay=true)
+src = input(title='Source', defval=close)
+showLengthSelected = input.bool(title='Deviations', defval=false, tooltip='Show contraction/expansion from close price in %')
+offset = input.int(0, title='Offset', tooltip='Plot EMA as offset + or -')
+
+showEMA1 = input.bool(title='', defval=true, group='EMA 1', inline='EMA 1')
+len1 = input.int(20, minval=1, title='Length', group='EMA 1', inline='EMA 1')
+
+showEMA2 = input.bool(title='', defval=true, group='EMA 2', inline='EMA 2')
+len2 = input.int(50, minval=1, title='Length', group='EMA 2', inline='EMA 2')
+
+showEMA3 = input.bool(title='', defval=true, group='EMA 3', inline='EMA 3')
+len3 = input.int(100, minval=1, title='Length', group='EMA 3', inline='EMA 3')
+
+showEMA4 = input.bool(title='', defval=true, group='EMA 4', inline='EMA 4')
+len4 = input.int(200, minval=1, title='Length', group='EMA 4', inline='EMA 4')
+
+showEMA5 = input.bool(title='', defval=false, group='EMA 5', inline='EMA 5')
+len5 = input.int(400, minval=1, title='Length', group='EMA 5', inline='EMA 5')
+
+//Tight Close
+showTightCloses = input.bool(title='', defval=false, group='Tight Close', inline="TC")
+contiBarsTightCloses = input.int(2, title="Tight Closes", minval=1, maxval=3, group='Tight Close', inline="TC")
+tightClosesPct = input.float(1.5, title="%", minval=0.5, maxval=5.0, step=0.5, group='Tight Close', inline="TC")
+
+//Fixed for all timeframes
+showFixedEMA = input.bool(title='', defval=false, group='Fixed TF EMA', inline='Fixed EMA')
+fixedTF = input.timeframe('D', "Resolution", group='Fixed TF EMA', inline='Fixed EMA')
+len6 = input.int(200, minval=1, title='Len', group='Fixed TF EMA', inline='Fixed EMA')
+showTrendOfFixedTA = input.bool(true, title = 'Trend', group='Fixed TF EMA', inline='Fixed EMA')
+
+showPocketPivot = input.bool(title='Pocket Pivot', defval=false, group='Pocket Pivot', tooltip='Show Pocket Pivot Candles')
+showPocketPivotTxt = input.bool(title='Mark with Text', defval=false, group='Pocket Pivot')
+pocketPivotLength = input.int(title='Lookback for Pocket Pivot', defval=10, maxval=50, group='Pocket Pivot')
+onlyDownDays = input.bool(title='Consider volume of down days only', defval=true, group='Pocket Pivot')
+pocketPivotPct = input.int(title='Price gap%', defval=4, minval=0, maxval=100, group='Pocket Pivot', tooltip='Tight price on EMA for lookback\nSet to zero to ignore')
+
+//Functions
+highestVolumeOnDownDays(pocketPivotLength) =>
+    maxVol = volume[1]
+    for i = 2 to pocketPivotLength by 1
+        if close[i] < open[i] and volume[i] > maxVol
+            maxVol := volume[i]
+            maxVol
+    maxVol
+
+isPocketPivot() =>
+    highestPeriodClose = ta.highest(close, pocketPivotLength)
+    lowestPeriodClose = ta.lowest(close, pocketPivotLength)
+    previousMaxVolume = onlyDownDays ? highestVolumeOnDownDays(pocketPivotLength) : ta.highest(volume, pocketPivotLength)[1]
+    graceCheck = pocketPivotPct == 0 ? true : highestPeriodClose <= ta.ema(close, pocketPivotLength) * (1 + pocketPivotPct / 100) and lowestPeriodClose >= ta.ema(close, pocketPivotLength) * (1 - pocketPivotPct / 100)
+    showPocketPivot and close > open and volume > previousMaxVolume and graceCheck
+
+isTightClose() =>
+    var pct = tightClosesPct/100
+    bar1 = close <= close[1] * (1 + pct ) and close >= close[1] * (1 - pct)
+    bar2 = close[1] <= close[2] * (1 + pct ) and close[1] >= close[2] * (1 - pct)
+    bar3 = close[2] <= close[3] * (1 + pct ) and close[2] >= close[3] * (1 - pct)
+    contiBarsTightCloses == 1 ? bar1 : contiBarsTightCloses == 2 ? bar1 and bar2 : contiBarsTightCloses == 3 ? bar1 and bar2 and bar3 : false
+
+//Set up
+fixedEMA = request.security(syminfo.tickerid, fixedTF, ta.ema(src, len6))
+
+//Calculations
+ema1 = ta.ema(src, len1)
+ema2 = ta.ema(src, len2)
+ema3 = ta.ema(src, len3)
+ema4 = ta.ema(src, len4)
+ema5 = ta.ema(src, len5)
+
+//EMA Color
+col1 = color.new(color.fuchsia, 35)
+col2 = color.new(color.orange, 35)
+col3 = color.new(color.green, 35)
+col4 = color.new(color.red, 35)
+col5 = color.new(color.blue, 35)
+col6 = showTrendOfFixedTA ? fixedEMA > fixedEMA[1] ? color.green : color.red : color.new(color.navy, 20) 
+txtColr = color.new(color.white, 25)
+
+//Distances from mean
+d1 = (close - ema1) / ema1 * 100
+d2 = (close - ema2) / ema2 * 100
+d3 = (close - ema3) / ema3 * 100
+d4 = (close - ema4) / ema4 * 100
+d5 = (close - ema5) / ema5 * 100
+d6 = (close - fixedEMA) / fixedEMA * 100
+
+//Description
+devdesc1 = 'EMA' + str.tostring(len1) + ': ' + str.tostring(d1, '#0.00') + '%'
+devdesc2 = 'EMA' + str.tostring(len2) + ': ' + str.tostring(d2, '#0.00') + '%'
+devdesc3 = 'EMA' + str.tostring(len3) + ': ' + str.tostring(d3, '#0.00') + '%'
+devdesc4 = 'EMA' + str.tostring(len4) + ': ' + str.tostring(d4, '#0.00') + '%'
+devdesc5 = 'EMA' + str.tostring(len5) + ': ' + str.tostring(d5, '#0.00') + '%'
+devdesc6 = 'EMA-'+ fixedTF +'(' + str.tostring(len6) + '): ' + str.tostring(d6, '#0.00') + '%'
+
+//Tight Closes
+_isTightClose = isTightClose()
+
+//EMA Plots
+plot(showEMA1 ? ema1 : na, title='EMA 1', linewidth=2, color=col1, offset=offset)
+//plot(ema1 * 0.97, title='SL', linewidth=2, color=color.new(color.gray, 0), offset=offset)
+plot(showEMA2 ? ema2 : na, title='EMA 2', linewidth=2, color=col2, offset=offset)
+plot(showEMA3 ? ema3 : na, title='EMA 3', linewidth=2, color=col3, offset=offset)
+plot(showEMA4 ? ema4 : na, title='EMA 4', linewidth=3, color=col4, offset=offset)
+plot(showEMA5 ? ema5 : na, title='EMA 5', linewidth=2, color=col5, offset=offset)
+plot(showFixedEMA ? fixedEMA : na, title='Fixed EMA', linewidth=2, color=col6, offset=offset)
+showLabelNow = showLengthSelected and barstate.islast
+label1 = showLabelNow and showEMA1 ? label.new(bar_index, ema1, text=devdesc1, textcolor=txtColr, color=col1, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na
+label.set_tooltip(label1, devdesc1)
+label2 = showLabelNow and showEMA2 ? label.new(bar_index, ema2, text=devdesc2, textcolor=txtColr, color=col2, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na
+label.set_tooltip(label2, devdesc2)
+label3 = showLabelNow and showEMA3 ? label.new(bar_index, ema3, text=devdesc3, textcolor=txtColr, color=col3, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na
+label.set_tooltip(label3, devdesc3)
+label4 = showLabelNow and showEMA4 ? label.new(bar_index, ema4, text=devdesc4, textcolor=txtColr, color=col4, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na
+label.set_tooltip(label4, devdesc4)
+label5 = showLabelNow and showEMA5 ? label.new(bar_index, ema5, text=devdesc5, textcolor=txtColr, color=col5, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na
+label.set_tooltip(label5, devdesc5)
+label6= showLabelNow and showFixedEMA ? label.new(bar_index, fixedEMA, text=devdesc6, textcolor=txtColr, color=col6, style=label.style_label_left, textalign=text.align_left, yloc=yloc.price) : na
+label.set_tooltip(label6, devdesc6)
+label.delete(label1[1])
+label.delete(label2[1])
+label.delete(label3[1])
+label.delete(label4[1])
+label.delete(label5[1])
+label.delete(label6[1])
+
+
+//Pocket Pivot
+plotshape(isPocketPivot() and showPocketPivotTxt, title='PocketPivot', style=shape.circle, location=location.belowbar, color=color.new(color.fuchsia, 30), text='Pocket\nPivot', size=size.auto)
+plotshape(isPocketPivot() and not showPocketPivotTxt, title='PocketPivot', style=shape.circle, location=location.belowbar, color=color.new(color.fuchsia, 30), size=size.auto)
+
+//Tight Close
+plot(showTightCloses and _isTightClose ? close : na, "Tight Closes", color.new(color.blue, 60), 7, plot.style_circles)
