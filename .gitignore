@@ -1,5 +1,5 @@
 # Environment variables
-py/ai/fininsightgpt/.env
+.env
 
 # Python
 __pycache__/
@@ -49,3 +49,8 @@ Thumbs.db
 py/yf/.venv/
 py/yf/data/
 py/yf/scanner/stock_sector_mapping.csv
+
+# News arranger generated output
+/output.html
+/output.md
+/output_arranged.md
