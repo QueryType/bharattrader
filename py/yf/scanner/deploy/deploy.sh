@@ -18,7 +18,11 @@ if [[ "${1:-}" == "--setup" ]]; then
     [ -f $S ] || { echo "{\"ars_date\": \"2024-05-10\"}" > $S; chown www-data:www-data $S; chmod 644 $S; }'
 fi
 
-rsync -rt --delete --exclude __pycache__ --exclude deploy "$PKG/" $HOST:/opt/scanner/app/scanner/
+# Copy first, following links, for scans kept outside this repo: macOS rsync cannot send linked files.
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+cp -RLp "$PKG/" "$STAGE/scanner"
+rsync -rt --delete --exclude __pycache__ --exclude deploy "$STAGE/scanner/" $HOST:/opt/scanner/app/scanner/
 rsync -t "$PKG/deploy/scanner.service" "$PKG/deploy/scanner.timer" $HOST:/etc/systemd/system/
 ssh $HOST 'set -e
   [ -x /opt/scanner/venv/bin/python ] || python3 -m venv /opt/scanner/venv

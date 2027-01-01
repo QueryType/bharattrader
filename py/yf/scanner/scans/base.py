@@ -59,13 +59,18 @@ class Ctx:
             self._cache[k] = data.bars(self.bench, freq, self.as_of)
         return self._cache[k]
 
+    def stale(self):
+        """Symbols whose saved prices stop before as_of: a failed download, or a stock that has stopped trading."""
+        return sorted(s for s, df in self.daily.items() if df.index[-1] < self.as_of)
+
     def stocks(self, freq="D", min_bars=2):
-        """Symbols with a fresh bar: traded within the last 3 sessions before as_of."""
+        """Symbols with a fresh bar: prices that reach as_of, and a trade within the last 3 sessions before it."""
+        stale = set(self.stale())
         upto = self.sessions[self.sessions <= self.as_of]
         fresh_from = upto[-3] if len(upto) >= 3 else upto[0]
         for sym, df in self.daily.items():
             d = df.loc[:self.as_of]
-            if d.empty or d.index[-1] < fresh_from:
+            if sym in stale or d.empty or d.index[-1] < fresh_from:
                 continue
             if len(self.bars(sym, freq)) < min_bars:
                 continue

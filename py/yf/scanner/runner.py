@@ -78,6 +78,7 @@ def run_scan(scan, market, as_of, mode="final", backtest=False):
         "ars_ref": ctx.ars_ref.date().isoformat() if ctx.ars_ref is not None else None,
         "generated": datetime.now(data.IST).isoformat(timespec="seconds"),
         "universe": f"{config.UNIVERSE_NAME} ({len(market.uni)} stocks)",
+        "left_out": ctx.stale(),
         "rows": [{k: _clean(v) for k, v in r.items()} for r in rows],
         "extra": [{**t, "columns": [c.__dict__ for c in t["columns"]],
                    "rows": [{k: _clean(v) for k, v in r.items()} for r in t["rows"]]} for t in extra],
@@ -95,8 +96,8 @@ def run_scan(scan, market, as_of, mode="final", backtest=False):
     return doc
 
 
-def due(scan, market):
-    """(as_of, mode) pairs this scan still needs."""
+def due(scan, market, redo=False):
+    """(as_of, mode) pairs this scan still needs. redo also recomputes the latest confirmed result."""
     sess = market.sessions
     done = dated_results(scan)
     last_done = pd.Timestamp(done[-1].stem) if done else None
@@ -106,6 +107,8 @@ def due(scan, market):
         target = data.last_completed(scan.cadence, sess)
         todo = [target] if last_done is None or target > last_done else []
     jobs = [(d, "final") for d in todo]
+    if redo and not jobs and done:
+        jobs.append((last_done, "final"))
     # A changed ARS date: recompute the latest confirmed result so the pages agree with Settings.
     if not jobs and done and read(done[-1]).get("ars_date") != market.ars_date:
         jobs.append((last_done, "final"))
@@ -114,13 +117,16 @@ def due(scan, market):
     return jobs
 
 
-def run_due(only=None):
+def run_due(only=None, redo=False):
     market = Market()
     print(f"data complete through {market.sessions[-1].date()}, ARS date {market.ars_date}")
+    stale = market.ctx(market.sessions[-1], "final").stale()
+    if stale:
+        print(f"left out, prices not up to date: {', '.join(stale)}")
     for scan in SCANS:
         if only and scan.id not in only:
             continue
-        for as_of, mode in due(scan, market):
+        for as_of, mode in due(scan, market, redo):
             try:
                 run_scan(scan, market, as_of, mode)
             except Exception as e:  # noqa: BLE001 - one broken scan must not stop the rest

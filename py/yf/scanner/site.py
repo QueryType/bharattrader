@@ -191,6 +191,8 @@ def scan_page(scan, final, prev, prov, prof=None):
         new = (_symbols(doc) - before) if before is not None else frozenset()
         tid = f"t{i}"
         parts.append(f'<h2>{esc(label)} · as of {nice_date(doc["as_of"])} · {len(doc["rows"])} stocks</h2>')
+        if doc.get("left_out"):
+            parts.append(f'<p class="meta">Left out, prices not up to date: {esc(", ".join(doc["left_out"]))}</p>')
         if prof and scan.id not in NO_PANEL:
             parts.append(insights.panel(doc["rows"], prof, len(new) if before is not None else None))
         parts.append(f'<input class="filter" data-for="#{tid}" placeholder="Filter stocks or sectors">')

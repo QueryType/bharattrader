@@ -2,6 +2,7 @@
 
   python -m scanner run                 update data, run whatever is due, rebuild the pages (what cron calls)
   python -m scanner run --no-download   same, using the cached prices
+  python -m scanner run --force-download --redo   fresh prices, and recompute the latest results
   python -m scanner scan glb --as-of 2024-06-28 [--provisional]   one scan for any past session
   python -m scanner site                rebuild the pages only
 """
@@ -21,6 +22,7 @@ def main(argv=None):
     r = sub.add_parser("run")
     r.add_argument("--no-download", action="store_true")
     r.add_argument("--force-download", action="store_true")
+    r.add_argument("--redo", action="store_true", help="recompute the latest result even if it exists")
     r.add_argument("--only", nargs="*", help="limit to these scan ids")
     s = sub.add_parser("scan")
     s.add_argument("id", choices=sorted(BY_ID))
@@ -40,7 +42,7 @@ def main(argv=None):
         if not a.no_download:
             data.refresh_universe()
             data.update_prices(data.universe()["symbol"], force=a.force_download)
-        runner.run_due(a.only)
+        runner.run_due(a.only, a.redo)
         site.build()
     elif a.cmd == "scan":
         # A manual run for any date. It writes a CSV under data/backtests and leaves the live pages alone.

@@ -22,6 +22,7 @@ COLS = ["Open", "High", "Low", "Close", "Volume"]
 DATA_FINAL_HOUR = 18          # Yahoo's NSE end-of-day bars are treated as final after 18:00 IST
 READY_SHARE = 0.9             # a session counts once 90% of the universe has a traded bar for it
 CHUNK = 100
+RETRY_WAITS = (20, 60)         # seconds to wait before each retry of the symbols Yahoo failed on
 META = config.CACHE / "meta.json"
 UNIVERSE_FILE = config.CACHE / "universe.csv"
 UNIVERSE_MAX_AGE_DAYS = 30
@@ -119,11 +120,38 @@ def _fetch(symbols):
     return out
 
 
+def _save(got):
+    for s, d in got.items():
+        d.to_parquet(_path(s))
+    return len(got)
+
+
+def _retry(failed):
+    """Ask Yahoo again for the symbols it failed on. Returns (number written, symbols still failing)."""
+    written = 0
+    for wait in RETRY_WAITS:
+        if not failed:
+            break
+        print(f"prices: retrying {len(failed)} in {wait}s: {', '.join(failed[:20])}")
+        time.sleep(wait)
+        got = {}
+        for i in range(0, len(failed), CHUNK):
+            try:
+                got.update(_fetch(failed[i:i + CHUNK]))
+            except Exception as e:  # noqa: BLE001
+                print(f"prices: retry failed: {e}")
+        written += _save(got)
+        failed = [s for s in failed if s not in got]
+    return written, failed
+
+
 def update_prices(symbols, force=False):
     """Re-download full history for the benchmark and every symbol, at most once per evening.
 
-    Returns the number of symbols written. Symbols Yahoo fails on keep their old file.
+    Symbols Yahoo fails on are retried. Those that still fail keep their old file, and a later run
+    the same evening asks for them again. Returns the number of symbols written.
     """
+    symbols = [s for s in symbols if not s.startswith("DUMMY")]   # NSE placeholders, not stocks
     m = _meta()
     stamp = now_ist()
     cutoff = stamp.replace(hour=DATA_FINAL_HOUR, minute=0, second=0, microsecond=0)
@@ -132,7 +160,10 @@ def update_prices(symbols, force=False):
     last = m.get("prices_updated")
     if not force and last and datetime.fromisoformat(last) >= cutoff:
         print(f"prices: already updated at {last}")
-        return 0
+        left = [s for s in m.get("prices_failed", []) if s in set(symbols)]
+        written, m["prices_failed"] = _retry(left)
+        _save_meta(m)
+        return written
     allsyms = [config.BENCHMARK] + list(symbols)
     written, failed = 0, []
     for i in range(0, len(allsyms), CHUNK):
@@ -145,17 +176,17 @@ def update_prices(symbols, force=False):
             except Exception as e:  # noqa: BLE001
                 print(f"prices: chunk {i // CHUNK} attempt {attempt + 1} failed: {e}")
                 time.sleep(30)
-        for s, d in got.items():
-            d.to_parquet(_path(s))
-            written += 1
+        written += _save(got)
         failed += [s for s in chunk if s not in got]
         time.sleep(2)
+    again, failed = _retry(failed)
+    written += again
     if config.BENCHMARK in failed:
         raise RuntimeError("Benchmark download failed; not marking prices as updated.")
     m["prices_updated"] = stamp.isoformat(timespec="seconds")
     m["prices_failed"] = failed
     _save_meta(m)
-    print(f"prices: {written} written, {len(failed)} failed")
+    print(f"prices: {written} written, {len(failed)} failed" + (f": {', '.join(failed)}" if failed else ""))
     return written
 
 

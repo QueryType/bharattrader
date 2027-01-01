@@ -4,10 +4,10 @@ Rule-based scans of the Nifty Total Market index (about 750 stocks), run every e
 
 ## How it runs
 
-A systemd timer (`scanner.timer`) starts `python -m scanner run` at 19:00 IST, and again at 21:30 IST in case Yahoo posted the close late. Each run does the following:
+A systemd timer (`scanner.timer`) starts `python -m scanner run` at 21:30 IST, when Yahoo's closing prices have settled. Each run does the following:
 
 1. Re-downloads the index list from niftyindices.com, if the saved copy is more than 30 days old.
-2. Re-downloads full daily history from Yahoo for every stock and Nifty, once per evening.
+2. Re-downloads full daily history from Yahoo for every stock and Nifty, once per evening. Failed stocks are retried twice, and again on the next run that evening. Any whose prices still stop before the scan date are left out and named on the page.
 3. Works out the latest complete session: the latest Nifty date on which at least 90% of the stocks traded, counted only after 18:00 IST.
 4. Runs whatever is due:
 
@@ -30,6 +30,7 @@ Change it on the reports site under **Settings → YF based scans · ARS date**.
 ```
 python -m scanner run                    # what the timer runs
 python -m scanner run --no-download      # reuse cached prices
+python -m scanner run --force-download --redo   # fresh prices, and recompute the latest results
 python -m scanner scan glb --as-of 2024-06-28 [--provisional]   # any past date -> data/backtests/*.csv
 python -m scanner site                   # rebuild pages only
 ```
