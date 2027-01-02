@@ -7,7 +7,7 @@ Rule-based scans of the Nifty Total Market index (about 750 stocks), run every e
 A systemd timer (`scanner.timer`) starts `python -m scanner run` at 21:30 IST, when Yahoo's closing prices have settled. Each run does the following:
 
 1. Re-downloads the index list from niftyindices.com, if the saved copy is more than 30 days old.
-2. Re-downloads full daily history from Yahoo for every stock and Nifty, once per evening. Failed stocks are retried twice, and again on the next run that evening. Any whose prices still stop before the scan date are left out and named on the page.
+2. Re-downloads full daily history from Yahoo for every stock and Nifty, once per evening. Failed stocks are retried twice, and again on the next run that evening. Any whose prices still stop before the scan date are left out and named on the page. If Yahoo drops a recent session it had already published, the saved prices for that session are kept.
 3. Works out the latest complete session: the latest Nifty date on which at least 90% of the stocks traded, counted only after 18:00 IST.
 4. Runs whatever is due:
 
@@ -17,7 +17,7 @@ A systemd timer (`scanner.timer`) starts `python -m scanner run` at 21:30 IST, w
 | Weekly | green dot (weekly), weekly RSI 60, sector strength | last session of the latest completed week |
 | Monthly | green line breakout, multi-month breakout, multi-year high, Heikin-Ashi reversal | last session of the latest completed month, plus a provisional run on the forming month every evening |
 
-A week or month counts as complete once no weekday is left in it. No holiday calendar is needed: if a holiday falls on the last weekday, the period closes on the next evening's run.
+A week or month counts as complete once no weekday is left in it. A saved result is never replaced when the prices no longer reach its date. No holiday calendar is needed: if a holiday falls on the last weekday, the period closes on the next evening's run.
 
 5. Writes the results (`results/<scan>/<date>.json`) and rebuilds the pages in `/var/www/reports/scans`.
 

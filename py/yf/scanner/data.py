@@ -23,6 +23,7 @@ DATA_FINAL_HOUR = 18          # Yahoo's NSE end-of-day bars are treated as final
 READY_SHARE = 0.9             # a session counts once 90% of the universe has a traded bar for it
 CHUNK = 100
 RETRY_WAITS = (20, 60)         # seconds to wait before each retry of the symbols Yahoo failed on
+KEEP_RECENT = 10              # saved sessions this recent are not lost when Yahoo drops them
 META = config.CACHE / "meta.json"
 UNIVERSE_FILE = config.CACHE / "universe.csv"
 UNIVERSE_MAX_AGE_DAYS = 30
@@ -120,9 +121,42 @@ def _fetch(symbols):
     return out
 
 
+def keep_recent(old, new, need_volume=True):
+    """new, plus any recent session that old has and new lacks. Returns (prices, sessions kept).
+
+    Yahoo sometimes blanks the latest close for a while after having published it. The saved rows are
+    only added when the session before them has the same close in both, so a split or bonus in between
+    never mixes two price scales. If it does not match, old is kept whole while new ends earlier.
+    """
+    recent = old.iloc[-KEEP_RECENT:]
+    lost = recent[~recent.index.isin(new.index) & (recent.index > new.index[0])]
+    if need_volume:                # a row without trades is a holiday placeholder; Nifty's volume is often 0
+        lost = lost[lost["Volume"] > 0]
+    if lost.empty:
+        return new, 0
+    common = old.index.intersection(new.index)
+    common = common[common < lost.index[0]]
+    if len(common):
+        a, b = old.at[common[-1], "Close"], new.at[common[-1], "Close"]
+        if abs(a / b - 1) < 0.001:
+            return pd.concat([new, lost]).sort_index(), len(lost)
+    if new.index[-1] < old.index[-1]:
+        return old, len(lost)
+    return new, 0
+
+
 def _save(got):
+    kept = []
     for s, d in got.items():
+        old = load(s)
+        if old is not None and len(old):
+            d, n = keep_recent(old, d, need_volume=s != config.BENCHMARK)
+            if n:
+                kept.append(s)
         d.to_parquet(_path(s))
+    if kept:
+        print(f"prices: Yahoo is missing recent sessions for {len(kept)} symbols, kept the saved ones: "
+              f"{', '.join(kept[:10])}{' ...' if len(kept) > 10 else ''}")
     return len(got)
 
 

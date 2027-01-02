@@ -114,7 +114,21 @@ def due(scan, market, redo=False):
         jobs.append((last_done, "final"))
     if scan.provisional:
         jobs.append((sess[-1], "provisional"))
-    return jobs
+    return [j for j in jobs if not _would_go_back(scan, j, sess[-1])]
+
+
+def _would_go_back(scan, job, last_session):
+    """True when the saved result is newer than the prices now support, so it must not be replaced."""
+    as_of, mode = job
+    if mode == "provisional":
+        path = _dir(scan) / "provisional.json"
+        saved = pd.Timestamp(read(path)["as_of"]) if path.exists() else None
+    else:
+        saved = as_of              # a final result is only ever redone for its own date
+    if saved is None or saved <= last_session:
+        return False
+    print(f"  {scan.id}: kept the {mode} result of {saved.date()}, prices are complete only through {last_session.date()}")
+    return True
 
 
 def run_due(only=None, redo=False):
